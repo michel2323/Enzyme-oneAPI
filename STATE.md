@@ -6,11 +6,17 @@ Update this file after every task: the task's check result, changed SHAs, new fi
 ## Where things stand
 
 oneAPI.jl#771 (= P6) is open, no longer a draft, mergeable, and waiting for review/merge.
-Its head is `280940b2` (rebased by the user on 2026-12-09 onto the #810 merge commit
-`be62c96`; 1 ahead, 4 behind `main`). The local worktree `wt/oneAPI.jl` is still at the older
-`697c74b` and does not match the PR branch.
+Its head is `a30c180` (rebased 2026-12-11 onto `main` at `7a58ce6`, 1 ahead, 0 behind; pushed
+with a lease over `280940b2`). `wt/oneAPI.jl` (branch `enzyme/1-ka`) matches it. `main` now
+requires GPUCompiler 2.28.
 
-CI on `280940b2` (checked 2026-12-11):
+Tested on headroom before the push, Julia 1.13.4, GPUCompiler 2.28.1, Enzyme 0.13.221:
+KA Enzyme suite 10/10 for Float32 and Float64 (`scripts/ka-suite.sh`); `Pkg.test` of
+`extensions/enzyme`, `kernelabstractions`, `kernelinterface` 11684 pass, 6 broken, 0 fail.
+Not run on Julia 1.10 this time.
+
+CI on `a30c180`: Buildkite build 2071, ALCF, Documentation all pending when last checked
+(2026-12-11). Result of the previous head `280940b2`:
 
 | Check | Result |
 |---|---|
@@ -37,8 +43,13 @@ Decisions:
   P12 / R12). Acceptance criterion A2 now refers to the local B6 probes on oneAPI. Failing cases for the Enzyme / Enzyme.jl steps would
   then come from local probe kernels and each repo's own tests.
 
-Next: a re-run of the Buildkite 1.13 job on #771 (not triggered; needs the user's go-ahead),
-then K1 (KA#986 against the merged or updated branch), X1 (AMDGPU reference on pinwheel),
+This folder is now a git repository, public at https://github.com/michel2323/Enzyme-oneAPI,
+with Enzyme, Enzyme.jl and oneAPI.jl as submodules (see `README.md`; `./setup.sh` restores a
+machine, `scripts/pin.sh` records the current commits and the Enzyme patch). headroom was
+rebooted around 2026-12-10 and `/tmp` was wiped; the depot and logs under `/tmp/mschanen` were
+recreated on 2026-12-11.
+
+Next: read the CI result of `a30c180`, then K1 (KA#986 against the merged or updated branch), X1 (AMDGPU reference on pinwheel),
 Phase B (B2–B4, B6). None of these has been started or approved.
 
 ## Side fix: oneAPI.jl#810 (merged 2026-12-09)
@@ -202,6 +213,7 @@ bounds-checked access, shared reads, dynamic loops, `@localmem` or `@synchronize
 
 ## Log
 
+- 2026-12-11: rebased #771 onto current `main` and pushed `a30c180` (KA suite 10/10 ×2 on 1.13 first). Made this folder a public git repository with submodules.
 - 2026-12-11: removed K2 / P12 (extended KA suite) from the plan at the user's request.
 - 2026-12-11: subagent investigated the Buildkite failure on #771 (`permutedims`, judged unrelated flake; rebase not a fix). Wrote `CLAUDE.md` for this folder.
 - 2026-12-09: #810 merged; the user rebased #771 onto it (`280940b2`), marked it ready and posted the "good to merge" comment. ALCF green on the new head.
