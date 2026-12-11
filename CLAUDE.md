@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this folder is
 
-Not a git repository. It is a workspace for one effort: making Enzyme differentiate
+A git repository whose three upstream checkouts are submodules (pins recorded with `scripts/pin.sh`, restored with `./setup.sh`; see `README.md`). It is a workspace for one effort: making Enzyme differentiate
 oneAPI.jl (Intel GPU, SPIR-V) kernels the way it does for CUDA and AMDGPU, delivered as
 stacked upstream PRs. It holds three independent upstream checkouts plus tracking files:
 

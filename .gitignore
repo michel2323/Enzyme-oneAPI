@@ -1,7 +1,4 @@
-# Upstream checkouts, created by setup.sh
-/Enzyme/
-/Enzyme.jl/
-/oneAPI.jl/
+# Worktrees of oneAPI.jl used on the original machine
 /wt/
 Manifest*.toml
 LocalPreferences.toml

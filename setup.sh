@@ -1,45 +1,44 @@
 #!/usr/bin/env bash
-# Clone the upstream repositories this workspace needs, at the revisions it was developed
-# against, and apply the local Enzyme changes. Safe to re-run: existing checkouts are left
-# alone.
+# Check out the three submodules (Enzyme, Enzyme.jl, oneAPI.jl) at the commits this
+# repository pins, put oneAPI.jl on its branch, and apply the uncommitted Enzyme changes.
+# Safe to re-run: a submodule directory that already holds a checkout is left alone, so
+# local work in it (and, on the original machine, the unrelated `oneAPI.jl/` checkout) is
+# never moved.
 #
-#   ./setup.sh            # clone over HTTPS
-#   GIT_BASE=git@github.com: ./setup.sh     # clone over SSH
-#
-# Override a revision with ENZYME_REF, ENZYME_JL_REF or ONEAPI_JL_REF.
+#   ./setup.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 
-GIT_BASE="${GIT_BASE:-https://github.com/}"
-
-# Pins. Enzyme's must stay the base of patches/enzyme-spirv-wip.patch.
-ENZYME_REF="${ENZYME_REF:-1e20f703abc788b05c5dd5f09b872ceae3e78dda}"
-ENZYME_JL_REF="${ENZYME_JL_REF:-75b93bf2cd19d9d07b697f6191744758389cf318}"
-# The PR branch of JuliaGPU/oneAPI.jl#771; use `main` once it is merged.
-ONEAPI_JL_REF="${ONEAPI_JL_REF:-vc/enzyme}"
-
-clone() {  # clone <dir> <org/repo> <ref>
-    local dir=$1 repo=$2 ref=$3
-    if [ -e "$dir/.git" ]; then
-        echo "== $dir: exists at $(git -C "$dir" rev-parse --short HEAD), left as is"
-        return 1
+for path in Enzyme Enzyme.jl oneAPI.jl; do
+    pin=$(git ls-files -s -- "$path" | awk '{print $2}')
+    if [ -e "$path/.git" ]; then
+        have=$(git -C "$path" rev-parse HEAD)
+        if [ "$have" = "$pin" ]; then
+            echo "== $path: exists, at the pinned commit ${pin:0:9}"
+        else
+            echo "== $path: exists at ${have:0:9}, pinned is ${pin:0:9}; left as is"
+        fi
+        continue
     fi
-    echo "== $dir: cloning $repo at $ref"
-    git clone --quiet "${GIT_BASE}${repo}.git" "$dir"
-    if git -C "$dir" show-ref --verify --quiet "refs/remotes/origin/$ref"; then
-        git -C "$dir" switch --quiet -c "$ref" --track "origin/$ref" 2>/dev/null ||
-            git -C "$dir" switch --quiet "$ref"
-    else
-        git -C "$dir" switch --quiet --detach "$ref"
-    fi
-}
 
-if clone Enzyme EnzymeAD/Enzyme "$ENZYME_REF"; then
-    echo "   applying patches/enzyme-spirv-wip.patch (uncommitted SPIR-V work)"
-    git -C Enzyme apply ../patches/enzyme-spirv-wip.patch
-fi
-clone Enzyme.jl EnzymeAD/Enzyme.jl "$ENZYME_JL_REF" || true
-clone oneAPI.jl JuliaGPU/oneAPI.jl "$ONEAPI_JL_REF" || true
+    echo "== $path: checking out ${pin:0:9}"
+    git submodule update --quiet --init -- "$path"
+
+    # A submodule checkout is detached. Attach the branch named in .gitmodules when the pin
+    # is that branch's tip, so `git pull` works there.
+    branch=$(git config -f .gitmodules --get "submodule.$path.branch" || true)
+    if [ -n "$branch" ] && [ "$(git -C "$path" rev-parse -q --verify "origin/$branch")" = "$pin" ]; then
+        git -C "$path" switch --quiet -c "$branch" --track "origin/$branch"
+        echo "   on branch $branch"
+    elif [ -n "$branch" ]; then
+        echo "   detached: origin/$branch has moved past the pin (see scripts/pin.sh)"
+    fi
+
+    if [ "$path" = Enzyme ] && [ -s patches/enzyme-spirv-wip.patch ]; then
+        echo "   applying patches/enzyme-spirv-wip.patch (uncommitted SPIR-V work)"
+        git -C Enzyme apply ../patches/enzyme-spirv-wip.patch
+    fi
+done
 
 echo
 if command -v "${JULIA:-julia}" >/dev/null; then

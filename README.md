@@ -19,13 +19,20 @@ git clone <this repository> Enzyme-oneAPI && cd Enzyme-oneAPI
 ./setup.sh
 ```
 
-`setup.sh` clones three repositories next to this file and leaves existing ones alone:
+Enzyme, Enzyme.jl and oneAPI.jl are git submodules, so each commit of this repository pins
+the exact commit of all three. `setup.sh` checks them out and leaves existing checkouts alone.
 
-| Directory | Upstream | Revision |
+| Submodule | Upstream | After `setup.sh` |
 |---|---|---|
-| `Enzyme/` | EnzymeAD/Enzyme | pinned commit, plus `patches/enzyme-spirv-wip.patch` applied to the working tree |
-| `Enzyme.jl/` | EnzymeAD/Enzyme.jl | pinned commit |
-| `oneAPI.jl/` | JuliaGPU/oneAPI.jl | branch `vc/enzyme` (PR #771); use `ONEAPI_JL_REF=main ./setup.sh` once it is merged |
+| `Enzyme/` | EnzymeAD/Enzyme | pinned commit (detached), with `patches/enzyme-spirv-wip.patch` applied to the working tree |
+| `Enzyme.jl/` | EnzymeAD/Enzyme.jl | pinned commit (detached) |
+| `oneAPI.jl/` | JuliaGPU/oneAPI.jl | pinned commit, on branch `vc/enzyme` (PR #771) when the pin is that branch's tip |
+
+Plain `git clone --recurse-submodules` also works, but skips the branch and the patch.
+
+To see what is pinned: `git submodule status`. To move to a newer state recorded on another
+machine: `git pull`, then `git submodule update` (after committing or discarding local changes
+in the submodules; re-apply the Enzyme patch if it changed).
 
 ## Check that it works
 
@@ -68,12 +75,20 @@ gpu $JULIA --project=. -e 'using Pkg; Pkg.test(; test_args=["--quickfail", "exte
   passes with the registered Enzyme. Building them for Julia is described in `PLAN.md` §4
   ("Enzyme.jl, local libEnzyme"); that recipe has not been run yet.
 
-## Keeping the patch current
+## Recording a new state
 
-After changing `Enzyme/`, regenerate the patch from the workspace root:
+After changing branches or commits in the checkouts, or editing `Enzyme/`:
 
 ```bash
-( cd Enzyme && git add -N . && git diff HEAD ) > patches/enzyme-spirv-wip.patch
+scripts/pin.sh            # pins the three current commits, rewrites the Enzyme patch
+git diff --cached         # review
+git commit -m "..." && git push
 ```
 
-If `Enzyme/` moves to a newer upstream commit, update `ENZYME_REF` in `setup.sh` to match.
+`pin.sh` warns when a commit is not on the submodule's remote: another machine cannot fetch
+it until it is pushed there. Enzyme's local changes are not committed anywhere, which is why
+they travel as a patch on top of the pinned commit.
+
+On the machine this started on, `oneAPI.jl/` is an unrelated checkout and the work happens
+in the worktree `wt/oneAPI.jl`; `pin.sh` pins from there, and `setup.sh` never moves an
+existing checkout. `git config submodule.oneAPI.jl.ignore all` keeps `git status` quiet there.

@@ -1,0 +1,11 @@
+[submodule "Enzyme"]
+	path = Enzyme
+	url = https://github.com/EnzymeAD/Enzyme.git
+	ignore = dirty
+[submodule "Enzyme.jl"]
+	path = Enzyme.jl
+	url = https://github.com/EnzymeAD/Enzyme.jl.git
+[submodule "oneAPI.jl"]
+	path = oneAPI.jl
+	url = https://github.com/JuliaGPU/oneAPI.jl.git
+	branch = vc/enzyme
