@@ -15,7 +15,7 @@ script that fetches the upstream repositories at the right revisions.
 ## Setup
 
 ```bash
-git clone <this repository> Enzyme-oneAPI && cd Enzyme-oneAPI
+git clone https://github.com/michel2323/Enzyme-oneAPI.git && cd Enzyme-oneAPI
 ./setup.sh
 ```
 
