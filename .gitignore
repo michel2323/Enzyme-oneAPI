@@ -1,0 +1,7 @@
+# Upstream checkouts, created by setup.sh
+/Enzyme/
+/Enzyme.jl/
+/oneAPI.jl/
+/wt/
+Manifest*.toml
+LocalPreferences.toml

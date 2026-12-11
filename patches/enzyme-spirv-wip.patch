@@ -1,0 +1,471 @@
+diff --git a/enzyme/Enzyme/ActivityAnalysis.cpp b/enzyme/Enzyme/ActivityAnalysis.cpp
+index 38b1c3d0f..60be039f5 100644
+--- a/enzyme/Enzyme/ActivityAnalysis.cpp
++++ b/enzyme/Enzyme/ActivityAnalysis.cpp
+@@ -242,9 +242,23 @@ static const char *KnownInactiveFunctionsStartingWith[] = {
+ 
+ static const char *KnownInactiveFunctionsContains[] = {
+     "__enzyme_float", "__enzyme_double", "__enzyme_integer",
+-    "__enzyme_pointer", "__enzyme_ignore_derivatives"};
++    "__enzyme_pointer", "__enzyme_ignore_derivatives",
++    // SPIR-V work-item queries, plain or Itanium-mangled
++    // (e.g. _Z32__spirv_BuiltInLocalInvocationIdi)
++    "__spirv_BuiltIn"};
+ 
+ static const StringSet<> KnownInactiveFunctions = {
++    // OpenCL work-item functions
++    "_Z13get_global_idj",
++    "_Z12get_local_idj",
++    "_Z12get_group_idj",
++    "_Z15get_global_sizej",
++    "_Z14get_local_sizej",
++    "_Z14get_num_groupsj",
++    "_Z17get_global_offsetj",
++    "_Z12get_work_dimv",
++    "_Z20get_global_linear_idv",
++    "_Z19get_local_linear_idv",
+     // LLVM flang runtime: inquiries, character operations and termination
+     "_FortranASize",
+     "_FortranASizeDim",
+@@ -1480,6 +1494,13 @@ bool ActivityAnalyzer::isConstantValue(TypeResults const &TR, Value *Val) {
+         return true;
+       }
+ 
++      // SPIR-V built-in variables (work-item ids and sizes) are read-only
++      // integers supplied by the runtime.
++      if (startsWith(GI->getName(), "__spirv_BuiltIn")) {
++        InsertConstantValue(TR, Val);
++        return true;
++      }
++
+       if (GI->getName().contains("enzyme_const") ||
+           InactiveGlobals.count(GI->getName())) {
+         InsertConstantValue(TR, Val);
+diff --git a/enzyme/Enzyme/EnzymeLogic.cpp b/enzyme/Enzyme/EnzymeLogic.cpp
+index 9c9a2da42..482d1b38d 100644
+--- a/enzyme/Enzyme/EnzymeLogic.cpp
++++ b/enzyme/Enzyme/EnzymeLogic.cpp
+@@ -372,10 +372,15 @@ struct CacheAnalysis {
+   bool is_load_uncacheable(Instruction &li) {
+     assert(li.getParent()->getParent() == oldFunc);
+ 
+-    auto Arch = llvm::Triple(oldFunc->getParent()->getTargetTriple()).getArch();
+-    if (Arch == Triple::amd_target &&
+-        cast<PointerType>(li.getOperand(0)->getType())->getAddressSpace() ==
+-            4) {
++    llvm::Triple TT(oldFunc->getParent()->getTargetTriple());
++    auto Arch = TT.getArch();
++    unsigned AS =
++        cast<PointerType>(li.getOperand(0)->getType())->getAddressSpace();
++    if (Arch == Triple::amd_target && AS == 4) {
++      return false;
++    }
++    // SPIR-V UniformConstant (2) and Input (7) memory is read-only.
++    if (isSPIRVArch(TT) && (AS == 2 || AS == 7)) {
+       return false;
+     }
+ 
+@@ -3306,8 +3311,9 @@ const AugmentedReturn &EnzymeLogic::CreateAugmentedPrimal(
+     }
+   }
+   PPC.AlwaysInline(NewF);
+-  auto Arch = llvm::Triple(NewF->getParent()->getTargetTriple()).getArch();
+-  if (Arch == Triple::nvptx || Arch == Triple::nvptx64)
++  llvm::Triple TT(NewF->getParent()->getTargetTriple());
++  auto Arch = TT.getArch();
++  if (Arch == Triple::nvptx || Arch == Triple::nvptx64 || isSPIRVArch(TT))
+     PPC.ReplaceReallocs(NewF, /*mem2reg*/ true);
+ 
+   AugmentedCachedFunctions.find(tup)->second.fn = NewF;
+@@ -4836,6 +4842,11 @@ Function *EnzymeLogic::CreatePrimalAndGradient(
+             gutils->newFunc->getParent(), Intrinsic::amdgcn_workitem_id_y));
+         tz = ebuilder.CreateCall(getIntrinsicDeclaration(
+             gutils->newFunc->getParent(), Intrinsic::amdgcn_workitem_id_z));
++      } else if (isSPIRVArch(TT)) {
++        Value *ids = createSPIRVLocalInvocationId(ebuilder);
++        tx = ebuilder.CreateExtractElement(ids, (uint64_t)0);
++        ty = ebuilder.CreateExtractElement(ids, (uint64_t)1);
++        tz = ebuilder.CreateExtractElement(ids, (uint64_t)2);
+       } else {
+         llvm_unreachable("unknown gpu architecture");
+       }
+@@ -4847,25 +4858,31 @@ Function *EnzymeLogic::CreatePrimalAndGradient(
+ 
+       IRBuilder<> instbuilder(OldEntryInsts, OldEntryInsts->begin());
+ 
++      if (isSPIRVArch(TT)) {
++        createSPIRVWorkgroupBarrier(instbuilder);
++      } else {
+ #if LLVM_VERSION_MAJOR > 20
+-      auto BarrierInst = Arch == Triple::amd_target
+-                             ? (llvm::Intrinsic::ID)Intrinsic::amdgcn_s_barrier
+-                             : (llvm::Intrinsic::ID)
+-                                   Intrinsic::nvvm_barrier_cta_sync_aligned_all;
++        auto BarrierInst =
++            Arch == Triple::amd_target
++                ? (llvm::Intrinsic::ID)Intrinsic::amdgcn_s_barrier
++                : (llvm::Intrinsic::ID)
++                      Intrinsic::nvvm_barrier_cta_sync_aligned_all;
+ #else
+-      auto BarrierInst = Arch == Triple::amd_target
+-                             ? (llvm::Intrinsic::ID)Intrinsic::amdgcn_s_barrier
+-                             : (llvm::Intrinsic::ID)Intrinsic::nvvm_barrier0;
++        auto BarrierInst =
++            Arch == Triple::amd_target
++                ? (llvm::Intrinsic::ID)Intrinsic::amdgcn_s_barrier
++                : (llvm::Intrinsic::ID)Intrinsic::nvvm_barrier0;
+ #endif
+-      SmallVector<Value *, 1> BarrierArgs = {};
++        SmallVector<Value *, 1> BarrierArgs = {};
+ #if LLVM_VERSION_MAJOR > 20
+-      if (Arch == Triple::nvptx || Arch == Triple::nvptx64)
+-        BarrierArgs.push_back(ConstantInt::get(
+-            Type::getInt32Ty(gutils->newFunc->getContext()), 0));
++        if (Arch == Triple::nvptx || Arch == Triple::nvptx64)
++          BarrierArgs.push_back(ConstantInt::get(
++              Type::getInt32Ty(gutils->newFunc->getContext()), 0));
+ #endif
+-      instbuilder.CreateCall(
+-          getIntrinsicDeclaration(gutils->newFunc->getParent(), BarrierInst),
+-          BarrierArgs);
++        instbuilder.CreateCall(
++            getIntrinsicDeclaration(gutils->newFunc->getParent(), BarrierInst),
++            BarrierArgs);
++      }
+       OldEntryInsts->moveAfter(entry);
+       sharedBlock->moveAfter(entry);
+       IRBuilder<> sbuilder(sharedBlock);
+@@ -4900,7 +4917,7 @@ Function *EnzymeLogic::CreatePrimalAndGradient(
+     PPC.FAM.invalidate(*nf, PA);
+   }
+   PPC.AlwaysInline(nf);
+-  if (Arch == Triple::nvptx || Arch == Triple::nvptx64)
++  if (Arch == Triple::nvptx || Arch == Triple::nvptx64 || isSPIRVArch(TT))
+     PPC.ReplaceReallocs(nf, /*mem2reg*/ true);
+ 
+   if (prevFunction) {
+@@ -5359,8 +5376,8 @@ Function *EnzymeLogic::CreateForwardDiff(
+ 
+   BasicBlock *entry = &gutils->newFunc->getEntryBlock();
+ 
+-  auto Arch =
+-      llvm::Triple(gutils->newFunc->getParent()->getTargetTriple()).getArch();
++  llvm::Triple TT(gutils->newFunc->getParent()->getTargetTriple());
++  auto Arch = TT.getArch();
+ 
+   cleanupInversionAllocs(gutils, entry);
+   clearFunctionAttributes(gutils->newFunc);
+@@ -5382,7 +5399,7 @@ Function *EnzymeLogic::CreateForwardDiff(
+     PPC.FAM.invalidate(*nf, PA);
+   }
+   PPC.AlwaysInline(nf);
+-  if (Arch == Triple::nvptx || Arch == Triple::nvptx64)
++  if (Arch == Triple::nvptx || Arch == Triple::nvptx64 || isSPIRVArch(TT))
+     PPC.ReplaceReallocs(nf, /*mem2reg*/ true);
+ 
+   if (PostOpt)
+diff --git a/enzyme/Enzyme/TypeAnalysis/TypeAnalysis.cpp b/enzyme/Enzyme/TypeAnalysis/TypeAnalysis.cpp
+index 9d3ffd502..67e4c5560 100644
+--- a/enzyme/Enzyme/TypeAnalysis/TypeAnalysis.cpp
++++ b/enzyme/Enzyme/TypeAnalysis/TypeAnalysis.cpp
+@@ -956,6 +956,15 @@ void getConstantAnalysis(Constant *Val, TypeAnalyzer &TA,
+       return;
+     }
+ 
++    // SPIR-V built-in variables hold work-item ids and sizes.
++    if (startsWith(GV->getName(), "__spirv_BuiltIn")) {
++      TypeTree T;
++      T.insert({-1}, BaseType::Pointer);
++      T.insert({-1, -1}, BaseType::Integer);
++      analysis[Val] = T;
++      return;
++    }
++
+     // Flang character literals (@_QQcl...) hold character data.
+     if (startsWith(GV->getName(), "_QQcl")) {
+       TypeTree T;
+diff --git a/enzyme/Enzyme/Utils.cpp b/enzyme/Enzyme/Utils.cpp
+index f5870b349..6327763b7 100644
+--- a/enzyme/Enzyme/Utils.cpp
++++ b/enzyme/Enzyme/Utils.cpp
+@@ -763,10 +763,11 @@ Function *getOrInsertExponentialAllocator(Module &M, Function *newFunc,
+   Value *prevSize = B.CreateSelect(
+       isFirstSize, ConstantInt::get(next->getType(), 0), halfNext);
+ 
+-  // NVPTX and AMDGPU device code have malloc and free but no realloc.
+-  auto Arch = llvm::Triple(M.getTargetTriple()).getArch();
++  // NVPTX, AMDGPU and SPIR-V device code have malloc and free but no realloc.
++  llvm::Triple TT(M.getTargetTriple());
++  auto Arch = TT.getArch();
+   bool forceMalloc = Arch == Triple::nvptx || Arch == Triple::nvptx64 ||
+-                     Arch == Triple::amd_target;
++                     Arch == Triple::amd_target || isSPIRVArch(TT);
+ 
+   if (!custom && !forceMalloc) {
+     auto reallocF = M.getOrInsertFunction("realloc", allocType, allocType,
+@@ -1340,18 +1341,58 @@ bool isAtomic(Value *origptr, bool AtomicAdd, Function *newFunc) {
+ 
+   // atomics
+   bool Atomic = AtomicAdd;
+-  auto Arch = llvm::Triple(newFunc->getParent()->getTargetTriple()).getArch();
++  llvm::Triple TT(newFunc->getParent()->getTargetTriple());
++  auto Arch = TT.getArch();
+ 
+   // No need to do atomic on local memory for CUDA since it can't be raced
+   // upon
+   if (isa<AllocaInst>(TmpOrig) &&
+       (Arch == Triple::nvptx || Arch == Triple::nvptx64 ||
+-       Arch == Triple::amd_target)) {
++       Arch == Triple::amd_target || isSPIRVArch(TT))) {
+     Atomic = false;
+   }
+   return Atomic;
+ }
+ 
++Value *createSPIRVLocalInvocationId(IRBuilder<> &B) {
++  Module &M = *B.GetInsertBlock()->getModule();
++  llvm::Triple TT(M.getTargetTriple());
++  auto *IntTy = B.getIntNTy(TT.isArch64Bit() ? 64 : 32);
++  auto *VecTy = FixedVectorType::get(IntTy, 3);
++  constexpr StringLiteral Name = "__spirv_BuiltInLocalInvocationId";
++  // Built-in variables live in the Input storage class.
++  constexpr unsigned InputAddrSpace = 7;
++  GlobalVariable *GV = M.getNamedGlobal(Name);
++  if (!GV)
++    GV = new GlobalVariable(M, VecTy, /*isConstant*/ true,
++                            GlobalValue::ExternalLinkage, nullptr, Name,
++                            nullptr, GlobalValue::NotThreadLocal,
++                            InputAddrSpace);
++  Value *Ptr = B.CreatePointerBitCastOrAddrSpaceCast(
++      GV, PointerType::get(VecTy, GV->getAddressSpace()));
++  return B.CreateLoad(VecTy, Ptr);
++}
++
++CallInst *createSPIRVWorkgroupBarrier(IRBuilder<> &B) {
++  Module &M = *B.GetInsertBlock()->getModule();
++  Type *I32 = B.getInt32Ty();
++  FunctionCallee Barrier = M.getOrInsertFunction(
++      "_Z22__spirv_ControlBarrierjjj",
++      FunctionType::get(B.getVoidTy(), {I32, I32, I32}, false));
++  constexpr uint32_t ScopeWorkgroup = 2;
++  constexpr uint32_t SequentiallyConsistent = 0x10;
++  constexpr uint32_t WorkgroupMemory = 0x100;
++  CallInst *CI = B.CreateCall(
++      Barrier, {B.getInt32(ScopeWorkgroup), B.getInt32(ScopeWorkgroup),
++                B.getInt32(SequentiallyConsistent | WorkgroupMemory)});
++  CI->addFnAttr(Attribute::Convergent);
++  if (auto *F = dyn_cast<Function>(Barrier.getCallee())) {
++    F->addFnAttr(Attribute::Convergent);
++    CI->setCallingConv(F->getCallingConv());
++  }
++  return CI;
++}
++
+ Function *getOrInsertAtomicFloatMinMax(Module &M, Type *T,
+                                        AtomicRMWInst::BinOp Op,
+                                        unsigned AddrSpace, MaybeAlign Alignment,
+diff --git a/enzyme/Enzyme/Utils.h b/enzyme/Enzyme/Utils.h
+index 11256a55e..1238818b1 100644
+--- a/enzyme/Enzyme/Utils.h
++++ b/enzyme/Enzyme/Utils.h
+@@ -157,12 +157,18 @@ createUnconditionalBranch(llvm::BasicBlock *Target, PosT InsertBefore) {
+ 
+ #include "llvm/Support/AMDGPUMetadata.h"
+ 
++// Returns true if the given target triple is SPIR or SPIR-V (OpenCL, oneAPI).
++static inline bool isSPIRVArch(const llvm::Triple &TT) {
++  return TT.isSPIR() || TT.isSPIRV();
++}
++
+ // Returns true if the given target triple is a GPU kernel architecture
+-// (NVPTX, AMDGPU, or Apple Metal AIR).
++// (NVPTX, AMDGPU, SPIR/SPIR-V, or Apple Metal AIR).
+ static inline bool isGPUArch(const llvm::Triple &TT) {
+   auto Arch = TT.getArch();
+   return Arch == llvm::Triple::nvptx || Arch == llvm::Triple::nvptx64 ||
+-         Arch == llvm::Triple::amd_target || TT.getArchName() == "air64";
++         Arch == llvm::Triple::amd_target || isSPIRVArch(TT) ||
++         TT.getArchName() == "air64";
+ }
+ 
+ // Returns the address space used for GPU shared/threadgroup memory.
+@@ -950,6 +956,14 @@ llvm::Function *getOrInsertAtomicFloatMinMax(
+     llvm::SyncScope::ID SSID = llvm::SyncScope::System,
+     bool IsVolatile = false);
+ 
++/// Load the SPIR-V LocalInvocationId built-in: a <3 x iN> vector of the
++/// work-item's local id, N being the target's pointer width.
++llvm::Value *createSPIRVLocalInvocationId(llvm::IRBuilder<> &B);
++
++/// Emit a SPIR-V work-group barrier that also orders work-group memory, as
++/// OpenCL's barrier(CLK_LOCAL_MEM_FENCE) does.
++llvm::CallInst *createSPIRVWorkgroupBarrier(llvm::IRBuilder<> &B);
++
+ /// Create function for type that performs memcpy with a stride using blas copy
+ void callMemcpyStridedBlas(llvm::IRBuilder<> &B, llvm::Module &M, BlasInfo blas,
+                            llvm::ArrayRef<llvm::Value *> args,
+diff --git a/enzyme/test/Enzyme/ReverseMode/realloc_spirv.ll b/enzyme/test/Enzyme/ReverseMode/realloc_spirv.ll
+new file mode 100644
+index 000000000..dff6320d4
+--- /dev/null
++++ b/enzyme/test/Enzyme/ReverseMode/realloc_spirv.ll
+@@ -0,0 +1,93 @@
++; RUN: if [ %llvmver -lt 16 ]; then %opt < %s %OPloadEnzyme -mtriple=spirv64-unknown-unknown -enzyme-preopt=false -enzyme -mem2reg -instsimplify -S | FileCheck %s --implicit-check-not=@realloc; fi
++; RUN: %opt < %s %OPnewLoadEnzyme -mtriple=spirv64-unknown-unknown -enzyme-preopt=false -passes="enzyme,function(mem2reg,instsimplify),verify" -S | FileCheck %s --implicit-check-not=@realloc
++; RUN: %opt < %s %OPnewLoadEnzyme -mtriple=spirv64-unknown-unknown -enzyme-preopt=false -passes="enzyme,function(mem2reg,instsimplify),verify" -S | sed '/^target triple/d;/^target datalayout/d' | %lli -
++
++; SPIR-V device code has no realloc: the cache of a loop whose trip count is not
++; known on entry grows by malloc and a copy, and frees the buffer it replaces.
++
++@xs = global [6 x double] [double 1.500000e+00, double 1.500000e+00, double 1.500000e+00, double 1.500000e+00, double 1.500000e+00, double 1.500000e+00]
++@dxs = global [6 x double] zeroinitializer
++
++define double @f(ptr %x, i64 %n) {
++entry:
++  br label %loop
++
++loop:
++  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
++  %acc = phi double [ 0.000000e+00, %entry ], [ %acc.next, %loop ]
++  %p = getelementptr inbounds double, ptr %x, i64 %i
++  %v = load double, ptr %p
++  store double 0.000000e+00, ptr %p
++  %sq = fmul double %v, %v
++  %acc.next = fadd double %acc, %sq
++  %i.next = add nuw i64 %i, 1
++  %c = fcmp ogt double %acc.next, 1.000000e+01
++  br i1 %c, label %exit, label %loop
++
++exit:
++  ret double %acc.next
++}
++
++define void @df(ptr %x, ptr %dx, i64 %n) {
++entry:
++  %r = call double (...) @__enzyme_autodiff(ptr @f, ptr %x, ptr %dx, i64 %n)
++  ret void
++}
++
++declare double @__enzyme_autodiff(...)
++
++define i32 @main() {
++entry:
++  ; At x[i] = 1.5 the loop runs five steps (5 * 2.25 > 10), so the cache grows
++  ; at sizes 1, 3 and 5 and frees a replaced buffer twice; dx[i] = 2 * x[i] = 3
++  ; for i < 5, and dx[5] stays 0 since the loop never reads x[5].
++  call void @df(ptr @xs, ptr @dxs, i64 6)
++  %p0 = getelementptr inbounds [6 x double], ptr @dxs, i64 0, i64 0
++  %d0 = load double, ptr %p0
++  %p4 = getelementptr inbounds [6 x double], ptr @dxs, i64 0, i64 4
++  %d4 = load double, ptr %p4
++  %p5 = getelementptr inbounds [6 x double], ptr @dxs, i64 0, i64 5
++  %d5 = load double, ptr %p5
++  %ok0 = fcmp oeq double %d0, 3.000000e+00
++  %ok4 = fcmp oeq double %d4, 3.000000e+00
++  %ok5 = fcmp oeq double %d5, 0.000000e+00
++  %ok04 = and i1 %ok0, %ok4
++  %ok = and i1 %ok04, %ok5
++  %rc = select i1 %ok, i32 0, i32 1
++  ret i32 %rc
++}
++
++; CHECK-LABEL: define internal void @diffef(ptr {{.*}}%x, ptr {{.*}}%"x'", i64 %n, double %differeturn)
++; CHECK: loop:
++; CHECK-NEXT:   %[[CACHE:.+]] = phi ptr [ null, %entry ], [ %[[NEXT_CACHE:.+]], %__enzyme_exponentialallocation.exit ]
++; CHECK:   br i1 %{{.+}}, label %grow.i, label %__enzyme_exponentialallocation.exit
++; CHECK: grow.i:
++; CHECK-NEXT:   %[[LZ:.+]] = call i64 @llvm.ctlz.i64(i64 %iv.next, i1 true)
++; CHECK-NEXT:   %[[LOG:.+]] = sub nuw nsw i64 64, %[[LZ]]
++; CHECK-NEXT:   %[[SIZE:.+]] = shl i64 8, %[[LOG]]
++; CHECK-NEXT:   %[[HALF:.+]] = lshr i64 %[[SIZE]], 1
++; CHECK-NEXT:   %[[FIRST:.+]] = icmp eq i64 %iv.next, 1
++; CHECK-NEXT:   %[[PREV:.+]] = select i1 %[[FIRST]], i64 0, i64 %[[HALF]]
++; CHECK-NEXT:   %[[NEWBUF:.+]] = call noalias nonnull ptr @malloc(i64 %[[SIZE]])
++; CHECK-NEXT:   %[[TAILSIZE:.+]] = sub i64 %[[SIZE]], %[[PREV]]
++; CHECK-NEXT:   %[[TAIL:.+]] = getelementptr inbounds i8, ptr %[[NEWBUF]], i64 %[[PREV]]
++; CHECK-NEXT:   call void @llvm.memset.p0.i64(ptr %[[TAIL]], i8 0, i64 %[[TAILSIZE]], i1 false)
++; CHECK-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr %[[NEWBUF]], ptr %[[CACHE]], i64 %[[PREV]], i1 false)
++; CHECK-NEXT:   br i1 %[[FIRST]], label %afterfree.i, label %freeprev.i
++; CHECK: freeprev.i:
++; CHECK-NEXT:   call void @free(ptr nonnull %[[CACHE]])
++; CHECK-NEXT:   br label %afterfree.i
++; CHECK: afterfree.i:
++; CHECK-NEXT:   br label %__enzyme_exponentialallocation.exit
++; CHECK: __enzyme_exponentialallocation.exit:
++; CHECK-NEXT:   %[[NEXT_CACHE]] = phi ptr [ %[[NEWBUF]], %afterfree.i ], [ %[[CACHE]], %loop ]
++; CHECK-NEXT:   %p = getelementptr inbounds double, ptr %x, i64 %iv
++; CHECK-NEXT:   %v = load double, ptr %p, align 8
++; CHECK-NEXT:   %[[SLOT:.+]] = getelementptr inbounds {{\[8 x i8\]|double}}, ptr %[[NEXT_CACHE]], i64 %iv
++; CHECK-NEXT:   store double %v, ptr %[[SLOT]], align 8, !invariant.group
++; CHECK: invertentry:
++; CHECK-NEXT:   tail call void @free(ptr nonnull %[[NEXT_CACHE]])
++; CHECK-NEXT:   ret void
++; CHECK: invertloop:
++; CHECK:   %[[RSLOT:.+]] = getelementptr inbounds {{\[8 x i8\]|double}}, ptr %[[NEXT_CACHE]], i64 %"iv'ac.0"
++; CHECK-NEXT:   %{{.+}} = load double, ptr %[[RSLOT]], align 8, !invariant.group
+diff --git a/enzyme/test/Enzyme/ReverseMode/spirv_sharedmem.ll b/enzyme/test/Enzyme/ReverseMode/spirv_sharedmem.ll
+new file mode 100644
+index 000000000..4b304b835
+--- /dev/null
++++ b/enzyme/test/Enzyme/ReverseMode/spirv_sharedmem.ll
+@@ -0,0 +1,60 @@
++; RUN: if [ %llvmver -lt 16 ]; then %opt < %s %OPloadEnzyme -enzyme-preopt=false -enzyme -mem2reg -instsimplify -simplifycfg -S | FileCheck %s; fi
++; RUN: %opt < %s %OPnewLoadEnzyme -enzyme-preopt=false -passes="enzyme,function(mem2reg,instsimplify,%simplifycfg)" -S | FileCheck %s
++
++; The work-item id comes from a SPIR-V built-in variable, which needs no
++; shadow. The shadow of the work-group buffer is zeroed by work-item 0 before a
++; work-group barrier, and the gradient is accumulated atomically.
++
++target datalayout = "e-i64:64-v16:16-v24:32-v32:32-v48:64-v96:128-v192:256-v256:256-v512:512-v1024:1024-n8:16:32:64-G1"
++target triple = "spirv64-unknown-unknown"
++
++@__spirv_BuiltInLocalInvocationId = external addrspace(7) global <3 x i64>
++@tile = internal unnamed_addr addrspace(3) global [64 x double] undef, align 8
++
++define void @k(ptr addrspace(1) %x, ptr addrspace(1) %y) {
++entry:
++  %ids = load <3 x i64>, ptr addrspace(7) @__spirv_BuiltInLocalInvocationId, align 32
++  %i = extractelement <3 x i64> %ids, i64 0
++  %px = getelementptr inbounds double, ptr addrspace(1) %x, i64 %i
++  %v = load double, ptr addrspace(1) %px, align 8
++  %st = getelementptr inbounds [64 x double], ptr addrspace(3) @tile, i64 0, i64 %i
++  store double %v, ptr addrspace(3) %st, align 8
++  %w = load double, ptr addrspace(3) %st, align 8
++  %m = fmul double %w, %w
++  %py = getelementptr inbounds double, ptr addrspace(1) %y, i64 %i
++  store double %m, ptr addrspace(1) %py, align 8
++  ret void
++}
++
++define void @grad(ptr addrspace(1) %x, ptr addrspace(1) %dx, ptr addrspace(1) %y, ptr addrspace(1) %dy) {
++entry:
++  tail call void (...) @__enzyme_autodiff(ptr @k, ptr addrspace(1) %x, ptr addrspace(1) %dx, ptr addrspace(1) %y, ptr addrspace(1) %dy)
++  ret void
++}
++
++declare void @__enzyme_autodiff(...)
++
++; CHECK-NOT: @__spirv_BuiltInLocalInvocationId_shadow
++; CHECK: @tile_shadow = internal unnamed_addr addrspace(3) global [64 x double] undef, align 8
++
++; CHECK-LABEL: define internal void @diffek(
++; CHECK: entry:
++; CHECK-NEXT:   %[[IDS:.+]] = load <3 x i64>, ptr addrspace(7) @__spirv_BuiltInLocalInvocationId
++; CHECK-NEXT:   %[[TX:.+]] = extractelement <3 x i64> %[[IDS]], i64 0
++; CHECK-NEXT:   %[[TY:.+]] = extractelement <3 x i64> %[[IDS]], i64 1
++; CHECK-NEXT:   %[[TZ:.+]] = extractelement <3 x i64> %[[IDS]], i64 2
++; CHECK-NEXT:   %[[OR1:.+]] = or i64 %[[TX]], %[[TY]]
++; CHECK-NEXT:   %[[OR2:.+]] = or i64 %[[OR1]], %[[TZ]]
++; CHECK-NEXT:   %[[FIRST:.+]] = icmp eq i64 %[[OR2]], 0
++; CHECK-NEXT:   br i1 %[[FIRST]], label %shblock, label %invertentry
++; CHECK: shblock:
++; CHECK-NEXT:   store [64 x double] zeroinitializer, ptr addrspace(3) @tile_shadow, align 8
++; CHECK-NEXT:   br label %invertentry
++; CHECK: invertentry:
++; CHECK-NEXT:   call void @_Z22__spirv_ControlBarrierjjj(i32 2, i32 2, i32 272) #[[CONV:[0-9]+]]
++; CHECK:   atomicrmw fadd ptr addrspace(3) %"st'ipg", double %{{.+}} monotonic
++; CHECK:   atomicrmw fadd ptr addrspace(1) %"px'ipg", double %{{.+}} monotonic
++; CHECK-NEXT:   ret void
++
++; CHECK: declare void @_Z22__spirv_ControlBarrierjjj(i32, i32, i32) #[[CONV]]
++; CHECK: attributes #[[CONV]] = { convergent }

@@ -1,0 +1,333 @@
+# Tasks
+
+Status: `[ ]` todo · `[~]` in progress · `[x]` done and check passed · `[!]` blocked · `[-]` dropped.
+Every task has one **Check** with a pass criterion. A task is done only when its check passed
+and the result is recorded in `STATE.md`. Agents are Opus 5.5 at medium effort (`PLAN.md` §7).
+
+Shorthand: `$W` = `/storage/users/mschanen/git/Enzyme-oneAPI`, `$S` = `/tmp/mschanen/enzyme-oneapi`
+(builds, logs, lock), `$D` = `/tmp/mschanen/julia_depots/enzyme-oneapi` (depot prefix),
+`GPU` = `flock $S/gpu.lock`.
+
+## Dependency graph
+
+```
+B1 ─┬─ B2 ──────────────┐
+    ├─ B3 ── B4         ├─ (baseline recorded)
+    └─ B5 ── B6 ────────┘
+E0 ── E1 ── E2 ── E3 ── E4 ── E5        needs B3, B4;  probes from B6
+O1 ── O2 ── O3 ── O4                    needs B5;  O2 needs J1
+J1 ── J2 ── J3 ── J4                    needs B2, B6;  J2 needs E1..E5;  J3 needs O2
+K1                                      needs O1
+X1 (after O1) ── X2 (after J3)
+R0 gates every push;  R1..R13 one per PR, after its tasks
+```
+
+Parallel lanes once Phase B is done: {E0…E5}, {O1, J1}, then {O2, J2}.
+
+---
+
+## Phase B: baseline and CI reproduction
+
+### B1. Toolchain and workspace
+- Agent `env` · Depends: none · Size S
+- Do: `juliaup add 1.11`; confirm `julia +1.10`, `+1.11`, `+1.12`, `+1` (1.13) start. Create
+  `$S/{build,logs}` and `$S/gpu.lock`. Create worktrees `wt/Enzyme-base` (`origin/main` of
+  Enzyme), `wt/oneAPI.jl` (`origin/main` of oneAPI.jl), clone KernelAbstractions.jl to
+  `wt/KernelAbstractions.jl`. Do not touch `oneAPI.jl/` (`lapack-info`) or the uncommitted
+  changes in `Enzyme/`.
+- Check: `for v in 1.10 1.11 1.12 1; do julia +$v -e 'println(VERSION, " ", Base.libllvm_version)'; done`
+  prints LLVM 15, 16, 18, 20; `git -C wt/Enzyme-base status --short` is empty.
+- [ ]
+
+### B2. Enzyme.jl CI with the packaged libEnzyme
+- Agent `env` · Depends: B1 · Size M (CI allows 120 min per job)
+- Do: recipe "Enzyme.jl, packaged libEnzyme" (`PLAN.md` §4) on `Enzyme.jl` `main`, Julia 1.13
+  and 1.10, depot `$D-packaged`. Save logs to `$S/logs/B2-<julia>.log`.
+- Check: both runs finish; the summary line (tests passed / failed / errored / broken) is
+  recorded in `STATE.md` as the baseline. Failures on pristine `main` are listed by test name,
+  not fixed.
+- [ ]
+
+### B3. Enzyme.jl CI with a locally built libEnzyme (pristine Enzyme)
+- Agent `env` · Depends: B1 · Size M
+- Do: recipe "Enzyme.jl, local libEnzyme" with `wt/Enzyme-base/enzyme`, Julia 1.13 then 1.10,
+  depot `$D-local-base`. Keep `LocalPreferences.toml` out of git.
+- Check: the test log prints `Testing against` with a path under `$D-local-base/scratchspaces`;
+  pass/fail summary equals B2's for the same Julia version, or the differences are listed.
+- [ ]
+
+### B4. Enzyme lit suite on LLVM 15 and 16
+- Agent `env` · Depends: B1 · Size M
+- Do: recipe "Enzyme lit" on `wt/Enzyme-base` with `LLVM_full_jll` 15 (from `julia +1.10`) and
+  16 (from `julia +1.11`), builds in `$S/build/lit-{15,16}`. First confirm the artifact ships
+  `opt`, `FileCheck` and `tools/lit/lit.py`; if not, record what is missing and fall back to a
+  pip `lit` in a venv.
+- Check: the targets `enzyme-ci.yml` runs complete on both versions; failing test names (ideally
+  none) saved to `$S/logs/B4-lit-{15,16}-base.txt`. This replaces the LLVM 18 run with ~800
+  mismatches as the reference.
+- [ ]
+
+### B5. oneAPI.jl is functional on headroom with current `main`
+- Agent `env` · Depends: B1 · Size S
+- Do: in `wt/oneAPI.jl` (depot `$D-gpu`): `julia +1 --project=deps deps/build_ci.jl` as its
+  Buildkite step does, then `GPU julia +1 --project -e 'using oneAPI; oneAPI.versioninfo()'`
+  and `GPU julia +1 --project -e 'using Pkg; Pkg.test(; test_args=["--quickfail", "execution", "kernelabstractions"])'`.
+- Check: `oneAPI.functional()` is true; `versioninfo` shows the Max 1100 and whether
+  Float64 is native; both test groups pass. Record driver, IGC and `ONEAPI_LTS` state.
+- [ ]
+
+### B6. Probe kernels and failure matrix
+- Agent `env` · Depends: B5, B2 · Size M
+- Do: write `probes/ka_probes.jl`: one function per probe taking `(backend, ArrayT, T)`,
+  each comparing against a CPU `Enzyme.autodiff` or finite-difference reference. Environment:
+  Enzyme.jl `main` (packaged libEnzyme), oneAPI.jl `main` plus the #771 commit rebased
+  locally, KernelAbstractions 0.10.9, SPIRVIntrinsics 1.6.2. Probes:
+  1. `ka_suite`: KA's `enzyme_testsuite(oneAPIBackend, oneArray, true, T)`
+  2. `bounds`: `A[I] *= A[I]` without `@inbounds` (device error path, Enzyme.jl#4154)
+  3. `math`: `sin`, `cos`, `exp`, `sqrt`, `x^y` in a kernel (Enzyme.jl#4132)
+  4. `gather`: every work-item reads `x[1]`; reverse must give `dx[1] == N` (atomic accumulation; expected to pass already)
+  5. `dynloop`: loop whose trip count depends on data (cache growth, `realloc`, device heap)
+  6. `localmem`: `@localmem` buffer with `@synchronize` (shared-memory shadow, barriers)
+  7. `deferred`: native `@oneapi` kernel calling `autodiff_deferred` (as `test/amdgpu.jl`)
+  8. `launch`: `Enzyme.autodiff(Reverse, f, Duplicated(A, dA))` where `f` does `@oneapi` (as "Reverse Kernel" in `test/cuda.jl`)
+  9. `tape`: `tape_type` with a oneAPI parent job plus `autodiff_deferred_thunk` (as `test/metal.jl`)
+  Run each for Forward and Reverse, `Float32` and `Float64`. A crash in one probe must not
+  stop the rest (one process per probe).
+- Check: `STATE.md` has the matrix probe × mode × type with pass / wrong result / compile
+  error / crash and the first error line; logs in `$S/logs/B6/`. Probes 1 forward+reverse
+  Float32 are expected to pass (claim in #771); anything else is a finding.
+- Follow-up: the matrix decides whether J2, O3 and F1–F3 are needed.
+- [ ]
+
+---
+
+## Stream E: Enzyme C++ (repo `Enzyme/`)
+
+Every E task: build with `LLVM_full_jll` 15 and 16, run the B4 targets, diff the failure list
+against `B4-lit-*-base.txt`. Julia-level checks use depot `$D-local-wip` and the "local
+libEnzyme" recipe pointed at `Enzyme/enzyme`.
+
+### E0. Put the uncommitted WIP on branches
+- Agent `enzyme-cpp` · Depends: B4 · Size S
+- Do: rebase onto current `origin/main` (5 new commits, `Utils.h` touched upstream). Split the
+  working-tree diff into the branches `spirv/1-gpu-target`, `spirv/2-builtins`,
+  `spirv/3-sharedmem` as in `PLAN.md` §6, one commit each, each building on its own.
+- Check: `git status --short` clean; `git diff origin/main spirv/3-sharedmem --stat` shows the
+  same five source files and two tests as this morning's diff; each branch builds.
+- [ ]
+
+### E1. SPIR-V as a GPU target (P1)
+- Agent `enzyme-cpp` · Depends: E0 · Size S
+- Do: review the P1 part: `isSPIRVArch` (`spir`, `spir64`, `spirv`, `spirv32`, `spirv64`),
+  `isGPUArch`, `forceMalloc`, `ReplaceReallocs` at the three call sites, alloca atomics,
+  read-only address spaces 2 and 7. Add a reverse-mode lit test showing `atomicrmw fadd` for a
+  `spir64` and a `spirv64` module. Confirm `Triple::isSPIRV` and the `v1.x` sub-arch on LLVM 15.
+- Check: lit on 15 and 16: no test fails that passes in B4; `realloc_spirv.ll` and the new
+  atomics test pass. B6 probe `dynloop` no longer references `realloc`; `gather` (reverse) gives
+  `dx[1] == N` before and after (Enzyme.jl already requests atomic accumulation on GPU targets).
+- [ ]
+
+### E2. SPIR-V built-ins are inactive integers (P2)
+- Agent `enzyme-cpp` · Depends: E1 · Size S
+- Do: variable form (`@__spirv_BuiltIn*`, addrspace 7) and function form
+  (`_Z26__spirv_BuiltInWorkgroupIdi`, …, OpenCL `get_*_id`). Add `TypeAnalysis/spirv.ll` and an
+  ActivityAnalysis test, modelled on the `cuda.ll` ones. Cover the truncated-to-i32 use that
+  made JuliaGPU/OpenCL.jl#642 necessary.
+- Check: lit clean against baseline, new tests pass. With SPIRVIntrinsics pinned to 1.6.0
+  (no `nofree`, no `enzyme_type`), B6 probe `ka_suite` reverse passes with the WIP libEnzyme
+  and fails with the base one.
+- [ ]
+
+### E3. Work-group memory shadows (P3)
+- Agent `enzyme-cpp` · Depends: E2 · Size S
+- Do: review `createSPIRVLocalInvocationId` and `createSPIRVWorkgroupBarrier`; check the
+  barrier's scope and semantics operands against what SPIRVIntrinsics emits for `barrier()`.
+- Check: lit clean, `spirv_sharedmem.ll` passes; the existing `sharedmem.ll`,
+  `sharedmem_two_kernels.ll`, `realloc_amdgpu.ll` still pass.
+- [ ]
+
+### E4. Barriers inside kernels (P4)
+- Agent `enzyme-cpp` · Depends: E3 · Size M
+- Do: add `isGPUBarrierCall(const CallBase &)` covering the intrinsics and the calls
+  `_Z22__spirv_ControlBarrierjjj`, `_Z7barrierj`, `_Z18work_group_barrierj`; use it at every
+  site that matches `nvvm_barrier*` / `amdgcn_s_barrier` (`AdjointGenerator.h`,
+  `GradientUtils.cpp` ~7598, `EnzymeLogic.cpp` ~477, `Utils.h` ~1190 and ~1224,
+  `ActivityAnalysis.cpp` ~465, `DifferentialUseAnalysis.cpp` ~469). New `spirv-barrier.ll`
+  modelled on `nvvm-barrier-args.ll`.
+- Check: lit clean, new test shows the barrier mirrored in the reverse pass. B6 probe
+  `localmem` reverse passes on oneAPI, Float32 and Float64.
+- [ ]
+
+### E5. OpenCL math built-ins (P5)
+- Agent `enzyme-cpp` · Depends: E1 (stacked on E4) · Size M
+- Do: first determine where the PTX/GCN precedent takes effect in the Julia pipeline:
+  `PreserveNVVM.cpp`'s `Implements` table or Enzyme.jl's `mark_gpu_intrinsics!`
+  (`src/llvm/attributes.jl:1071`), and whether Enzyme.jl runs the PreserveNVVM pass on device
+  modules. Implement in C++ if that reaches Julia (it also serves PoCL and OpenCL.jl); otherwise
+  hand the list to J2. Names: Itanium-mangled OpenCL built-ins as SPIRVIntrinsics emits them
+  (`_Z3sinf`, `_Z3sind`, `_Z3powff`, …), one-, two- and three-argument forms.
+- Check: lit test for `_Z3sinf` and `_Z3powdd` passes. The MWE of Enzyme.jl#4132 (KA `CPU()`
+  on PoCL, `sqrt`) returns `[0.5, 0.25, 0.16666667]`. B6 probe `math` passes on oneAPI.
+- [ ]
+
+---
+
+## Stream O: oneAPI.jl (worktree `wt/oneAPI.jl`)
+
+### O1. Minimal extension for KernelAbstractions (P6 = #771)
+- Agent `oneapi` · Depends: B5 · Size S
+- Do: rebase `origin/vc/enzyme` (commit `1f9b28c`) onto `origin/main`; resolve `Project.toml`
+  (main already has GPUCompiler 2.26, SPIRVIntrinsics "1.6" → "1.6.2"). Run its
+  `test/extensions/enzyme.jl` and KA's suite.
+- Check: `GPU julia +1 --project -e 'using Pkg; Pkg.test(; test_args=["extensions/enzyme", "kernelabstractions", "kernelinterface"])'`
+  passes; KA `enzyme_testsuite(oneAPIBackend, oneArray, true, T)` passes for `Float32` and
+  `Float64` on Julia 1.13 and 1.10. Results posted to `STATE.md` for decision D1.
+- [x] 2026-12-07: `697c74b` pushed to `vc/enzyme` (#771). KA suite 10/10 for Float32 and Float64 on 1.13.4 and 1.10.12; `Pkg.test` subset 11684 pass, 6 broken, 0 fail
+
+### O2. Launch and array rules (P10)
+- Agent `oneapi` · Depends: O1, J1 · Size L
+- Do: port `AMDGPU/ext/AMDGPUEnzymeCoreExt/{AMDGPUEnzymeCoreExt,meta_kernels,array_rules}.jl`
+  (in `~/.julia/packages/AMDGPU/2ss6K/ext`) and compare with CUDA's `EnzymeCoreExt.jl`:
+  forward / augmented / reverse rules for `zefunction`, `kernel_convert`, `HostKernel` calls
+  (`meta_fn`, `meta_augf`, `meta_revf`, tape as a `oneArray{TapeType}` sized by the launch
+  configuration), `oneArray` constructors, `make_zero`/`make_zero!`, inactive rules for
+  context, device and queue queries. Tests: port AMDGPU's `test/enzyme_tests.jl` into
+  `test/extensions/enzyme.jl`.
+- Check: the new test file passes on Julia 1.13 and 1.10; B6 probes `launch` and `deferred`
+  pass forward and reverse; `Pkg.test()` of oneAPI.jl shows no new failures against B5.
+- [ ]
+
+### O3. Does the device heap limit reverse mode?
+- Agent `oneapi` · Depends: O2, E1 · Size S (investigation)
+- Do: with the E-stack libEnzyme, run B6 probe `dynloop` with growing trip counts; inspect
+  `@device_code_llvm` for `malloc` calls and their sizes; find the trip count at which the
+  1 KiB arena (`src/device/runtime.jl:39`) is exhausted and what the user sees then.
+- Check: `STATE.md` records the largest working tape size, the failure mode beyond it, and a
+  yes/no on O4.
+- [ ]
+
+### O4. Device heap for Enzyme jobs (P11, only if O3 says yes)
+- Agent `oneapi` · Depends: O3 · Size M
+- Do: make the arena size a compiler parameter (`oneAPICompilerParams`, read by `add_heap!`),
+  let `compiler_job_from_backend` and the launch rules request a larger one, define `free` as
+  a no-op if Enzyme emits it. Report exhaustion as an error rather than a null dereference.
+- Check: `dynloop` passes at 10× the O3 limit; oneAPI.jl `execution` tests unchanged; kernels
+  that never allocate still reserve no arena (`uses_heap` test).
+- [ ]
+
+---
+
+## Stream J: Enzyme.jl (repo `Enzyme.jl/`)
+
+Every J task ends with `git runic main` and the B2 recipe restricted to the touched area
+(`test_args=["<pattern>"]`); full B2 before the PR.
+
+### J1. Device error path (P8)
+- Agent `enzyme-jl` · Depends: B2, B6 · Size M
+- Do: `emit_error` (`src/jlrt.jl:1292`) picks the device path with
+  `occursin("ptx"|"amdgcn", triple)` and then calls GPUCompiler's legacy
+  `gpu_report_exception*`. Key it on the job's target instead (anything that is not
+  `NativeCompilerTarget`, or at least add `spir`/`spirv`), use GPUCompiler's
+  `emit_exception!` / throw-site protocol where the back end opts in (#4154), and replace
+  `ptrtoint!` on globals with an address-space-safe cast (#3405 part 3; SPIR-V and AMDGPU
+  data layouts put globals in address space 1). Read #3405, #4154, #3658 and #4141 first so
+  the change does not collide with them.
+- Check: B6 probe `bounds` compiles and passes on oneAPI, forward and reverse; the MWE of
+  #4154 passes on pinwheel with AMDGPU 2.13.1; `Pkg.test(; test_args=["errors"])` and the
+  `core` tests pass on 1.13 and 1.10.
+- [ ]
+
+### J2. SPIR-V cases in the compiler (P9, scope set by B6)
+- Agent `enzyme-jl` · Depends: J1, E5 · Size S–M
+- Do: only what the matrix still shows failing with the E-stack libEnzyme: a SPIR-V branch in
+  `mark_gpu_intrinsics!` if E5 landed Julia-side; `process_module` for `SPIRVCompilerTarget`
+  if tapes or globals need it (`src/compiler.jl:6839`); `enzyme_inactive` on
+  `@__spirv_BuiltIn*` in `annotate!` as a fallback for Enzyme_jll without P2. Bump the
+  `Enzyme_jll` compat once a release contains P1–P5.
+- Check: all B6 probes pass on oneAPI with the E-stack libEnzyme; with the packaged
+  Enzyme_jll 0.0.312 the suite degrades to the documented subset, not to crashes. If nothing
+  is left to do, mark `[-]` and drop P9.
+- [ ]
+
+### J3. `test/oneapi.jl` and Buildkite (P13, part 1)
+- Agent `enzyme-jl` · Depends: J2, O2 · Size M
+- Do: `test/oneapi.jl` mirroring `test/amdgpu.jl` (mul, exp, cos kernels with
+  `autodiff_deferred`), the `tape_type` parent-job test from `test/metal.jl`, the "Reverse
+  Kernel" and "DDense" tests from `test/cuda.jl`, and GPUArrays linalg rules where oneMKL
+  supports them. `Float32` everywhere, `Float64` behind the device capability.
+  `delete!(testsuite, "oneapi")` in `test/runtests.jl`. Buildkite step copied from the CUDA
+  one with `queue: "oneapi"` and `Pkg.add("oneAPI")`. CHANGELOG entry.
+- Check: recipe "Enzyme.jl GPU job" passes on headroom for Julia 1.10, 1.11, 1.12, 1.13;
+  `Pkg.test()` without arguments does not try to load oneAPI.
+- [ ]
+
+### J4. One KA suite for every GPU test file (P13, part 2)
+- Agent `enzyme-jl` · Depends: J3 · Size S
+- Do: `test/cuda.jl`, `test/amdgpu.jl`, `test/metal.jl`, `test/oneapi.jl` each
+  `include(joinpath(pkgdir(KernelAbstractions), "test", "extensions", "enzyme.jl"))` and call
+  `enzyme_testsuite(Backend, ArrayT, supports_reverse, T)`. Add KernelAbstractions to the GPU
+  jobs' `Pkg.add`. Update `test/integration/KernelAbstractions` (still pinned to KA 0.9).
+- Check: X2 passes.
+- [ ]
+
+---
+
+## Stream K: KernelAbstractions (clone `wt/KernelAbstractions.jl`)
+
+### K1. oneAPI job in KA's Buildkite (P7 = #986)
+- Agent `ka` · Depends: O1 · Size S
+- Do: run the commands of the `oneapi_enzyme` step of #986 locally against the O1 branch.
+- Check: exit status 0 on Julia 1.10 and 1.13 on headroom.
+- [ ]
+
+---
+
+## Stream X: cross-backend validation
+
+### X1. Current KA suite on AMDGPU and oneAPI
+- Agent `xval` · Depends: O1 · Size S
+- Do: same Enzyme.jl and KA commits; `enzyme_testsuite(ROCBackend, ROCArray, true, T)` over
+  `ssh pinwheel` (own depot under `/tmp/mschanen` on pinwheel), and the oneAPI run from O1.
+- Check: table back end × mode × type in `STATE.md`; AMDGPU results are the reference for
+  what "like AMDGPU" means in A1.
+- [ ]
+
+### X2. Final matrix
+- Agent `xval` · Depends: J3 · Size M
+- Do: KA's suite and the B6 probes plus `test/oneapi.jl` / `test/amdgpu.jl` on headroom and pinwheel with
+  the full local stack, Julia 1.10 and 1.13. CUDA: read the Buildkite results of the opened
+  PRs.
+- Check: acceptance criteria A1–A5 of `PLAN.md` each marked met or not, with the log path.
+- [ ]
+
+---
+
+## Review and publishing gates
+
+### R0. Go-ahead for outward actions
+- Owner: you. Needed before any fork, push, PR or upstream comment. Decisions D1–D6 in `PLAN.md` §8.
+- [ ]
+
+### R1–R13. One gate per PR (P1…P13; no P12)
+- Agent `reviewer` · Depends: the PR's tasks
+- Do: independent review of `git diff <base>...<branch>` against the task's check; re-run the
+  check from a fresh depot; format check (Runic or clang-format); PR description drafted in
+  `prs/P<n>.md` with what was tested where, and what was not.
+- Check: reviewer reports no correctness finding left open; description file exists; you
+  approved the push.
+- [ ] R1 [ ] R2 [ ] R3 [ ] R4 [ ] R5 [ ] R6 [ ] R7 [ ] R8 [ ] R9 [ ] R10 [ ] R11 [ ] R13
+
+---
+
+## Follow-ups (opened by a condition, not scheduled)
+
+| # | Trigger | Task |
+|---|---|---|
+| F1 | B6 reproduces the `selectExtractVal` crash or the `spirv-val` failure from Enzyme.jl#3405 | Reduce to an `.ll` reproducer, report against the SPIR-V back end, add a flattening workaround in GPUCompiler |
+| F2 | B6 `gather` is wrong even with E1 | Check GPUCompiler `lower_atomics!` on Enzyme-emitted `atomicrmw fadd`, Float64 on devices with emulated FP64 |
+| F3 | B5 or any GPU check is flaky | Repeat 5×, separate driver flakiness (memory notes of `~/git/oneAPI.jl`) from real failures before reporting |
+| F4 | P1–P5 merged | Ask for an Enzyme release and Enzyme_jll bump; then remove version gates in J2 |
+| F5 | O2 merged | Host-side parity with `EnzymeCUDAExt`: `ZePtr` type tree, host/device `unsafe_copyto!` rules, the "memory copies" tests of `test/cuda.jl` |
+| F6 | P6 merged | OpenCL.jl#621 (same extension for `OpenCLBackend`): re-test with the E-stack, the reported `SimpleGVN` assertion may be fixed by E2 |
+| F7 | A1–A3 met | Docs: GPU section of Enzyme.jl and oneAPI.jl `NEWS.md`; KA issue #492 can be closed for oneAPI |
+| F8 | Julia 1.14 becomes required in Enzyme.jl CI | Add 1.14 to B2/J3 runs |
