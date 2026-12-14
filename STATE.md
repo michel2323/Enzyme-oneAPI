@@ -234,7 +234,7 @@ bounds-checked access, shared reads, dynamic loops, `@localmem` or `@synchronize
 
 | Task | Result |
 |---|---|
-| B2 Enzyme.jl packaged, 1.13 / 1.10 | — |
+| B2 Enzyme.jl packaged, 1.13 / 1.10 | 2026-12-14, upstream `652d8bc6` (Enzyme 0.13.223, Enzyme_jll 0.0.315, GPUCompiler 2.29.0), `--jobs=7`, no coverage. **1.10.12:** 182207 pass, 0 fail, 0 error, 60 broken (22.5 min). **1.13.4:** 229481 pass, 0 fail, **1 error**, 56 broken (17.9 min): `advanced` segfaults at `test/advanced.jl:680` ("Broadcast noalias", reverse `autodiff` of `bc1_loss_function`), reproduced standalone, so the rest of `advanced` is not counted on 1.13. Not compared with upstream CI (its run for that commit was pending). Subagent result, not re-verified. Logs `/tmp/mschanen/enzyme-oneapi/logs/B2-*.log`; worktrees `wt/Enzyme.jl-base`, `wt/Enzyme.jl-base-110`. |
 | B3 Enzyme.jl local libEnzyme, 1.13 / 1.10 | — |
 | B4 lit LLVM 15 / 16 | — |
 | B5 oneAPI.jl on headroom | — |
@@ -242,6 +242,7 @@ bounds-checked access, shared reads, dynamic loops, `@localmem` or `@synchronize
 
 ## Log
 
+- 2026-12-14: B2 done: Enzyme.jl baseline green on 1.10; on 1.13 one pre-existing segfault in `advanced`.
 - 2026-12-14: pushed `18ebd164` to KA#986. Started Phase B (B1 done; B2, B4, B6 running in subagents).
 - 2026-12-14: K1: #986 rebased locally onto KA `main` (`a35efd48`), oneAPI Enzyme step 10/10 on Julia 1.13 and 1.10. Not pushed. Refreshed the repository table; Enzyme WIP patch still applies to upstream `main`.
 - 2026-12-14: #771 merged (`ce771f8`); CI on `a30c180` was fully green (Buildkite 2071, ALCF 80569). K1, X1, F6 unblocked.

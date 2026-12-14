@@ -46,7 +46,7 @@ Parallel lanes once Phase B is done: {E0…E5}, {O1, J1}, then {O2, J2}.
 - Check: both runs finish; the summary line (tests passed / failed / errored / broken) is
   recorded in `STATE.md` as the baseline. Failures on pristine `main` are listed by test name,
   not fixed.
-- [~] started 2026-12-14 (subagent)
+- [x] 2026-12-14: 1.10 green (182207 pass, 60 broken); 1.13 229481 pass, 56 broken, 1 error (`advanced` segfault on pristine `main`). See `STATE.md` baselines
 
 ### B3. Enzyme.jl CI with a locally built libEnzyme (pristine Enzyme)
 - Agent `env` · Depends: B1 · Size M
