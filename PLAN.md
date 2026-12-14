@@ -104,9 +104,14 @@ CI matrix: 1.10, 1.11, 1.12, 1.13 required; 1.14 is soft-fail and out of scope. 
 LLVM_DIR=$(julia +1.10 -e 'using LLVM_full_jll; print(LLVM_full_jll.artifact_dir)')   # 15; julia +1.11 for 16
 cmake -G Ninja -S Enzyme/enzyme -B $BUILD/lit-15 -DCMAKE_BUILD_TYPE=Release \
       -DLLVM_DIR=$LLVM_DIR/lib/cmake/llvm -DLLVM_EXTERNAL_LIT=$LLVM_DIR/tools/lit/lit.py
-ninja -C $BUILD/lit-15 && ninja -C $BUILD/lit-15 check-typeanalysis check-activityanalysis check-enzyme
+export LIT_OPTS=-j16      # lit otherwise uses every core
+ninja -C $BUILD/lit-15 && ninja -C $BUILD/lit-15 check-typeanalysis check-activityanalysis check-enzyme-bench
 ```
-Re-read the workflow for the exact check targets before trusting a green run.
+Verified 2026-12-14 (B4): CI's "make check-enzyme" step runs `check-enzyme-bench`; the
+artifact has its tools under `tools/` (`opt`, `FileCheck`, `lit/lit.py`), no `bin/`. Get the
+artifact from an environment with `LLVM_full_jll` added at Julia's own LLVM `major.minor`
+(`julia +1.10` → 15, `julia +1.11` → 16). With this toolchain three `ReverseMode/gcpres*`
+tests fail on pristine upstream; compare against that baseline, not against zero.
 
 **KA Enzyme job** (KernelAbstractions `.buildkite/pipeline.yml`, `cuda_enzyme` / `amdgpu_enzyme`):
 ```julia

@@ -150,10 +150,10 @@ Files: `enzyme/Enzyme/{ActivityAnalysis.cpp, EnzymeLogic.cpp, TypeAnalysis/TypeA
 | Barrier calls inside kernels | E4 / P4 | not started |
 | OpenCL math names | E5 / P5 | not started |
 
-What was verified: built against **LLVM 18**; lit run with and without the change gave
+What was verified (2026-12-14, B4): on LLVM 15 and 16 the patch changes no existing lit test and its two tests pass. Earlier: built against **LLVM 18**; lit run with and without the change gave
 identical failure lists (about 800 CHECK mismatches on both sides, because LLVM 18 is not a
 tested version) except the two new tests, which pass only with the change.
-What was not verified: LLVM 15/16 (the CI versions), any Julia build, anything on the GPU.
+What was not verified: any Julia build (libEnzyme through Enzyme.jl), anything on the GPU.
 
 ## Upstream work that this plan builds on
 
@@ -202,7 +202,7 @@ AMDGPU 2.13.1, SPIRV_LLVM_Backend_jll 23.1.4+7, SPIRV_LLVM_Translator_jll 23.1.4
 3. Does the PTX/GCN math-name mechanism reach the Julia pipeline through C++ or through
    `mark_gpu_intrinsics!`? (E5)
 4. Is the `selectExtractVal` back end crash from #3405 still present in SPIRV_LLVM_Backend_jll 23.1.4? (B6 → F1)
-5. Does `LLVM_full_jll` ship `lit.py` and `FileCheck` for 15 and 16? (B4)
+5. ~~Does `LLVM_full_jll` ship `lit.py` and `FileCheck` for 15 and 16?~~ Yes, under `tools/` (B4).
 
 ## O1 results (2026-12-07)
 
@@ -236,12 +236,13 @@ bounds-checked access, shared reads, dynamic loops, `@localmem` or `@synchronize
 |---|---|
 | B2 Enzyme.jl packaged, 1.13 / 1.10 | 2026-12-14, upstream `652d8bc6` (Enzyme 0.13.223, Enzyme_jll 0.0.315, GPUCompiler 2.29.0), `--jobs=7`, no coverage. **1.10.12:** 182207 pass, 0 fail, 0 error, 60 broken (22.5 min). **1.13.4:** 229481 pass, 0 fail, **1 error**, 56 broken (17.9 min): `advanced` segfaults at `test/advanced.jl:680` ("Broadcast noalias", reverse `autodiff` of `bc1_loss_function`), reproduced standalone, so the rest of `advanced` is not counted on 1.13. Not compared with upstream CI (its run for that commit was pending). Subagent result, not re-verified. Logs `/tmp/mschanen/enzyme-oneapi/logs/B2-*.log`; worktrees `wt/Enzyme.jl-base`, `wt/Enzyme.jl-base-110`. |
 | B3 Enzyme.jl local libEnzyme, 1.13 / 1.10 | — |
-| B4 lit LLVM 15 / 16 | — |
+| B4 lit LLVM 15 / 16 | 2026-12-14, upstream `95d7c9196`, `LLVM_full_jll` 15.0.7+14 and 16.0.6+6, the three targets of CI's `build-linux` job. Base, both versions: typeanalysis 120 pass + 1 xfail; activityanalysis 44 pass; enzyme-bench 1298 pass, 10 xfail, **3 fail** (`ReverseMode/gcpres.ll`, `gcpres-multiend.ll`, `gcpres-multiend-loop.ll`: Enzyme assertion in `handleKnownCallDerivatives`, `CallDerivatives.cpp:2830`). Those 3 pass in upstream CI (apt LLVM), so they are the known baseline of this toolchain; cause not established. **With `patches/enzyme-spirv-wip.patch`** (applies cleanly, worktree `wt/Enzyme-spirv`): no test changes status, the two new tests (`realloc_spirv.ll`, `spirv_sharedmem.ll`) pass on 15 and 16, no new compiler warnings. Subagent result, not re-verified. Logs `/tmp/mschanen/enzyme-oneapi/logs/B4-lit-*`; driver `/tmp/mschanen/enzyme-oneapi/run_lit.sh`. |
 | B5 oneAPI.jl on headroom | — |
 | B6 failure matrix | — |
 
 ## Log
 
+- 2026-12-14: B4 done: lit baseline on LLVM 15/16 (3 `gcpres*` failures on pristine upstream with `LLVM_full_jll`); the SPIR-V patch changes nothing else and its 2 tests pass.
 - 2026-12-14: B2 done: Enzyme.jl baseline green on 1.10; on 1.13 one pre-existing segfault in `advanced`.
 - 2026-12-14: pushed `18ebd164` to KA#986. Started Phase B (B1 done; B2, B4, B6 running in subagents).
 - 2026-12-14: K1: #986 rebased locally onto KA `main` (`a35efd48`), oneAPI Enzyme step 10/10 on Julia 1.13 and 1.10. Not pushed. Refreshed the repository table; Enzyme WIP patch still applies to upstream `main`.

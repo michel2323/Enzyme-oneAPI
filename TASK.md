@@ -65,7 +65,7 @@ Parallel lanes once Phase B is done: {E0…E5}, {O1, J1}, then {O2, J2}.
 - Check: the targets `enzyme-ci.yml` runs complete on both versions; failing test names (ideally
   none) saved to `$S/logs/B4-lit-{15,16}-base.txt`. This replaces the LLVM 18 run with ~800
   mismatches as the reference.
-- [~] started 2026-12-14 (subagent)
+- [x] 2026-12-14: base on 15 and 16: 3 failures (`gcpres*`, toolchain baseline); with the SPIR-V patch: identical, plus its 2 tests pass. See `STATE.md` baselines
 
 ### B5. oneAPI.jl is functional on headroom with current `main`
 - Agent `env` · Depends: B1 · Size S
