@@ -49,8 +49,10 @@ Phase B (baseline) ran 2026-12-14, all local, nothing pushed. B1, B2, B4, B6 don
 B5 is covered by the O1/K1 runs. In short: 22 of 34 probe cells pass; the failures are math
 built-ins (all modes), `malloc` in reverse mode of dynamic loops, a wrong reverse result with
 `@localmem`, and host-side `autodiff` over `@oneapi` launches. The SPIR-V patch is lit-clean on
-LLVM 15/16. Next: build libEnzyme from `wt/Enzyme-spirv` for Julia 1.13 and re-run the probes
-(B3 recipe), then E0/E1 (first Enzyme PR). Not started.
+LLVM 15/16. Probes against a local libEnzyme with the SPIR-V patch: no cell changes, and `@localmem`
+reverse is intermittent with and without it (section "Probes against a local libEnzyme").
+Next: find out why `@localmem` reverse is wrong (look at the IR of the reverse kernel), and
+why `dynloop` reverse still calls `malloc` with the patch; then E0/E1. Not started.
 
 Upstream PRs for Enzyme and Enzyme.jl go on branches in the upstream repositories, not a
 fork (user, 2026-12-14; `gh` reports push access to both).
@@ -154,7 +156,7 @@ Files: `enzyme/Enzyme/{ActivityAnalysis.cpp, EnzymeLogic.cpp, TypeAnalysis/TypeA
 What was verified (2026-12-14, B4): on LLVM 15 and 16 the patch changes no existing lit test and its two tests pass. Earlier: built against **LLVM 18**; lit run with and without the change gave
 identical failure lists (about 800 CHECK mismatches on both sides, because LLVM 18 is not a
 tested version) except the two new tests, which pass only with the change.
-What was not verified: any Julia build (libEnzyme through Enzyme.jl), anything on the GPU.
+On the GPU (2026-12-14): a libEnzyme with the patch passes KA's suite and changes no probe result; it fixes neither `dynloop` reverse (`malloc`) nor `localmem` reverse.
 
 ## Upstream work that this plan builds on
 
@@ -269,6 +271,35 @@ Findings against the plan's expectations:
 - Not run: Julia 1.10, a local libEnzyme with the SPIR-V patch (the next thing to try for
   `dynloop` and `localmem`).
 
+## Probes against a local libEnzyme (2026-12-14)
+
+`scripts/probes-local-enzyme.sh <name> <Enzyme> <Enzyme.jl> <oneAPI.jl> [probe...]` builds
+libEnzyme with `deps/build_local.jl` (Julia 1.13.4, LLVM 20) in its own depot and runs the
+probes. Enzyme.jl `652d8bc6` (0.13.223), oneAPI.jl `edd7aaf`. Logs
+`/tmp/mschanen/enzyme-oneapi/logs/probes-{spirv,base}/`.
+
+- **`spirv`** = upstream Enzyme `95d7c9196` + `patches/enzyme-spirv-wip.patch` (`wt/Enzyme-spirv`), all probes.
+- **`base`** = upstream Enzyme `95d7c9196` (`wt/Enzyme-base`), probes `math`, `dynloop`, `localmem`.
+
+Result: **the patch changes no cell of the matrix.** Everything that passed with the released
+libEnzyme still passes with both builds. `math` (all), `dynloop` reverse (`call to malloc`),
+`launch` (all) and `tape` fail with the same errors.
+
+`localmem` reverse is **intermittent with and without the patch**. Wrong / total runs:
+
+| Build | Float32 | Float64 |
+|---|---|---|
+| `spirv` (patched) | 2 / 4 | 0 / 4 |
+| `base` (upstream) | 3 / 4 | 1 / 4 |
+| released Enzyme_jll 0.0.314 | 2 / 2 | 1 / 1 |
+
+When wrong, the result is missing the term through the work-group buffer, and the first bad
+index is a multiple of 32 plus 1 (1, 33, 65, 97, 193), i.e. whole work-groups. So the patch's
+shadow zeroing for work-group memory (E3) does not fix this case, or is not reached; the
+sample is too small to say it helps. Not investigated: whether the shadow buffer is
+uninitialised, shared wrongly between work-groups, or raced. Do not claim E3 fixes
+`@localmem` until this is understood.
+
 ## Baselines (filled in by Phase B)
 
 | Task | Result |
@@ -281,6 +312,7 @@ Findings against the plan's expectations:
 
 ## Log
 
+- 2026-12-14: probes against local libEnzyme (patched and upstream): the SPIR-V patch changes no probe result; `localmem` reverse is intermittent on both.
 - 2026-12-14: B6 done: probe matrix recorded (22/34 pass; four distinct failure causes).
 - 2026-12-14: B4 done: lit baseline on LLVM 15/16 (3 `gcpres*` failures on pristine upstream with `LLVM_full_jll`); the SPIR-V patch changes nothing else and its 2 tests pass.
 - 2026-12-14: B2 done: Enzyme.jl baseline green on 1.10; on 1.13 one pre-existing segfault in `advanced`.
