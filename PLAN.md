@@ -27,8 +27,8 @@ GPU support in the Enzyme stack has four layers. The state of each for SPIR-V:
 |---|---|---|
 | **Enzyme (C++)**: target knowledge | `nvptx`/`amdgcn` cases for atomic accumulation, no-`realloc`, shared-memory shadow zeroing, barriers, thread ids, math names (`__nv_*`, `__ocml_*`, `air.*`) | None upstream. Uncommitted WIP in `Enzyme/` covers target recognition, `realloc`, built-ins, shadow zeroing. Barriers and math names not started. |
 | **Enzyme.jl**: compiler glue | Device error path for `ptx`/`amdgcn` triples; `mark_gpu_intrinsics!` for PTX and GCN; `process_module` for GCN and Metal | No SPIR-V case anywhere in `src/`. Draft EnzymeAD/Enzyme.jl#3405 (July, stale base) covers part of it. |
-| **Back end**: `EnzymeCoreExt` | `compiler_job_from_backend`, rules for `cufunction`/`hipfunction`, kernel launches (`meta_fn`, `meta_augf`, `meta_revf`), array constructors, `make_zero` | Draft JuliaGPU/oneAPI.jl#771: only `compiler_job_from_backend` and `synchronize` inactive. 35 commits behind `main`, conflicts. |
-| **Tests and CI** | `test/cuda.jl` on Buildkite, `test/amdgpu.jl` on CSCS, KA Enzyme jobs for CUDA and AMDGPU | None. Draft JuliaGPU/KernelAbstractions.jl#986 adds a KA job for oneAPI, blocked on #771. |
+| **Back end**: `EnzymeCoreExt` | `compiler_job_from_backend`, rules for `cufunction`/`hipfunction`, kernel launches (`meta_fn`, `meta_augf`, `meta_revf`), array constructors, `make_zero` | JuliaGPU/oneAPI.jl#771 (merged 2026-12-14): only `compiler_job_from_backend` and `synchronize` inactive. |
+| **Tests and CI** | `test/cuda.jl` on Buildkite, `test/amdgpu.jl` on CSCS, KA Enzyme jobs for CUDA and AMDGPU | None. Draft JuliaGPU/KernelAbstractions.jl#986 adds a KA job for oneAPI (unblocked, #771 merged). |
 
 Two facts from the upstream PRs change the priorities of this morning's roadmap
 (`~/.claude/plans/enzyme-supports-cuda-and-clever-kettle-of-8ddff118-*.md`):
@@ -152,7 +152,7 @@ the merge order. Branch names are proposals.
 | P3 | Enzyme | `spirv/3-sharedmem` ← P2 | Shadow zeroing of work-group memory via `LocalInvocationId` and `__spirv_ControlBarrier`; `spirv_sharedmem.ll` | E3 | P2 |
 | P4 | Enzyme | `spirv/4-barriers` ← P3 | Barrier calls in kernels recognised and mirrored in reverse; `spirv-barrier.ll` | E4 | P3 |
 | P5 | Enzyme | `spirv/5-opencl-math` ← P4 | OpenCL-mangled math built-ins (`_Z3sinf`, …) mapped to derivatives; fixes Enzyme.jl#4132 | E5 | P1 |
-| P6 | oneAPI.jl | `vc/enzyme` rebased, or `enzyme/1-ka` ← `main` | #771: `compiler_job_from_backend`, `synchronize` inactive, SPIRVIntrinsics 1.6.2 | O1 | — |
+| P6 | oneAPI.jl | `vc/enzyme` rebased, or `enzyme/1-ka` ← `main` | #771: `compiler_job_from_backend`, `synchronize` inactive, SPIRVIntrinsics 1.6.2. **Merged 2026-12-14** (`ce771f8`) | O1 | — |
 | P7 | KernelAbstractions | #986 (exists) | Buildkite job running the Enzyme suite on oneAPI | K1 | P6 |
 | P8 | Enzyme.jl | `spirv/1-device-errors` ← `main` | Device error path keyed on the target, throw-site protocol, address-space-safe pointer coercion; fixes #4154, supersedes parts 2–3 of #3405 | J1 | — |
 | P9 | Enzyme.jl | `spirv/2-target` ← P8 | SPIR-V cases in the compiler (only what B6 shows is needed) | J2 | P8; Enzyme_jll with P1–P5 for full effect |

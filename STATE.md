@@ -1,35 +1,30 @@
 # State
 
-Last updated: 2026-12-11.
+Last updated: 2026-12-14.
 Update this file after every task: the task's check result, changed SHAs, new findings.
 
 ## Where things stand
 
-oneAPI.jl#771 (= P6) is open, no longer a draft, mergeable, and waiting for review/merge.
-Its head is `a30c180` (rebased 2026-12-11 onto `main` at `7a58ce6`, 1 ahead, 0 behind; pushed
-with a lease over `280940b2`). `wt/oneAPI.jl` (branch `enzyme/1-ka`) matches it. `main` now
-requires GPUCompiler 2.28.
+**oneAPI.jl#771 (= P6) is merged** (2026-12-14 06:49 UTC, by maleadt, merge commit `ce771f8`
+on top of `main` `7a58ce6`; PR head was `a30c180`). All checks were green on that head:
+Buildkite build 2071 (Julia 1.10 and 1.13, validation), ALCF pipeline 80569, Documentation.
+`oneAPIBackend` now has `EnzymeCore.compiler_job_from_backend` on `main`; it is not in a
+registered release yet (check `Project.toml` version / the registry before relying on it).
 
-Tested on headroom before the push, Julia 1.13.4, GPUCompiler 2.28.1, Enzyme 0.13.221:
+Unblocked by the merge: K1 (KA#986, still an open draft and now CONFLICTING with KA `master`;
+it can point at oneAPI.jl `main` until a release), X1, and F6 (re-test OpenCL.jl#621). None
+started.
+
+The submodule pin for `oneAPI.jl` is still `a30c180` (branch `vc/enzyme`), whose tree is the
+merged change; `wt/oneAPI.jl` (branch `enzyme/1-ka`) matches it. Move both to `main` when
+starting O2. Worktree `wt/oneAPI-main` (#810, merged) can be removed.
+
+Last local test of that commit (headroom, Julia 1.13.4, GPUCompiler 2.28.1, Enzyme 0.13.221):
 KA Enzyme suite 10/10 for Float32 and Float64 (`scripts/ka-suite.sh`); `Pkg.test` of
 `extensions/enzyme`, `kernelabstractions`, `kernelinterface` 11684 pass, 6 broken, 0 fail.
-Not run on Julia 1.10 this time.
 
-CI on `a30c180`: Buildkite build 2071, ALCF, Documentation all pending when last checked
-(2026-12-11). Result of the previous head `280940b2`:
-
-| Check | Result |
-|---|---|
-| ALCF / LTS stack (Aurora), pipeline 80186 | pass |
-| Documentation, Buildkite approval | pass |
-| Buildkite build 2058, Julia 1.13 | **fail**: one GPUArrays test, `gpuarrays/linalg/core`, `permutedims(x, (3, 1, 2))` on `Float32` 4×5×6. Other Julia versions did not run (steps "ignored"; reason not determined). |
-
-The Buildkite failure is judged unrelated to the PR (subagent investigation, 2026-12-11, not
-re-verified): `main` at the same base commit passed that test with identical package versions
-(build 2057), and the extension is not loaded when it runs. `main` itself is flaky on
-Buildkite (`onemkl` `getrf_batched!`, `level-zero` "GC-safe blocking calls", hangs on 1.10 and
-1.11 cancelled at 2 h). A rebase would only help by triggering a re-run. Logs:
-`/tmp/claude-16339/s/667759692743/scratchpad/bk/` (session scratch, may be gone).
+The earlier Buildkite failure on head `280940b2` (build 2058, `gpuarrays/linalg/core`
+`permutedims`) did not recur on 2071, consistent with it being a flake.
 
 The user posted two comments on #771: the rebase note with the results table (2026-12-07) and
 "good to merge once CI is green" with next steps (2026-12-09). The next steps stated there, in
@@ -131,8 +126,8 @@ What was not verified: LLVM 15/16 (the CI versions), any Julia build, anything o
 | Item | State (2026-12-07 unless dated) | Relevance |
 |---|---|---|
 | JuliaGPU/KernelAbstractions.jl#826 "Enzyme support for KA 0.10" | merged 2026-11-18, in KA 0.10.9 | KA's `EnzymeExt` and `test/extensions/enzyme.jl` (`enzyme_testsuite`); CUDA and AMDGPU Enzyme jobs in KA's Buildkite |
-| JuliaGPU/oneAPI.jl#771 "EnzymeCore extension for KA's Enzyme support" (vchuravy, branch `vc/enzyme`) | 2026-12-11: open, ready for review, mergeable, head `280940b2`; see "Where things stand" | = P6. KA suite passes forward+reverse on Arc A770 (author) and Max 1100 (O1). |
-| JuliaGPU/KernelAbstractions.jl#986 "[CI] Test the Enzyme extension on oneAPI" | open draft (2026-12-11, last updated 2026-12-02) | = P7, waits for #771 |
+| JuliaGPU/oneAPI.jl#771 "EnzymeCore extension for KA's Enzyme support" (vchuravy, branch `vc/enzyme`) | **merged 2026-12-14** as `ce771f8` (head `a30c180`) | = P6. KA suite passes forward+reverse on Arc A770 (author) and Max 1100 (O1). |
+| JuliaGPU/KernelAbstractions.jl#986 "[CI] Test the Enzyme extension on oneAPI" | open draft, conflicts with `master` (2026-12-14) | = P7, unblocked: #771 merged |
 | JuliaGPU/OpenCL.jl#642, #615 (SPIRVIntrinsics built-ins: `enzyme_type`, `nofree`) | merged, SPIRVIntrinsics 1.6.2 registered | Julia-side workaround for what E2 teaches Enzyme natively |
 | JuliaGPU/OpenCL.jl#621 (same extension for OpenCL.jl) | open draft; reverse fails with a `SimpleGVN` assertion | F6 |
 | EnzymeAD/Enzyme.jl#3405 "Support SPIR-V device targets" (vchuravy) | open draft since July, base `vc/gpucompiler-2.0` | Overlaps J1/J2. Reports an LLVM SPIR-V back end crash in `selectExtractVal` on reverse-mode tapes (F1). |
@@ -213,6 +208,7 @@ bounds-checked access, shared reads, dynamic loops, `@localmem` or `@synchronize
 
 ## Log
 
+- 2026-12-14: #771 merged (`ce771f8`); CI on `a30c180` was fully green (Buildkite 2071, ALCF 80569). K1, X1, F6 unblocked.
 - 2026-12-11: rebased #771 onto current `main` and pushed `a30c180` (KA suite 10/10 ×2 on 1.13 first). Made this folder a public git repository with submodules.
 - 2026-12-11: removed K2 / P12 (extended KA suite) from the plan at the user's request.
 - 2026-12-11: subagent investigated the Buildkite failure on #771 (`permutedims`, judged unrelated flake; rebase not a fix). Wrote `CLAUDE.md` for this folder.

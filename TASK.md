@@ -183,6 +183,7 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
   passes; KA `enzyme_testsuite(oneAPIBackend, oneArray, true, T)` passes for `Float32` and
   `Float64` on Julia 1.13 and 1.10. Results posted to `STATE.md` for decision D1.
 - [x] 2026-12-07: `697c74b` pushed to `vc/enzyme` (#771). KA suite 10/10 for Float32 and Float64 on 1.13.4 and 1.10.12; `Pkg.test` subset 11684 pass, 6 broken, 0 fail
+- [x] 2026-12-14: #771 merged as `ce771f8` (head `a30c180`, rebased 2026-12-11; Buildkite 2071 and ALCF green)
 
 ### O2. Launch and array rules (P10)
 - Agent `oneapi` · Depends: O1, J1 · Size L
