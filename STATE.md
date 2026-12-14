@@ -44,8 +44,15 @@ machine, `scripts/pin.sh` records the current commits and the Enzyme patch). hea
 rebooted around 2026-12-10 and `/tmp` was wiped; the depot and logs under `/tmp/mschanen` were
 recreated on 2026-12-11.
 
-Next: finish K1 (below), then X1 (AMDGPU reference on pinwheel) and Phase B (B2–B4, B6).
-X1 and Phase B are not started.
+Phase B (baseline) started 2026-12-14 at the user's go-ahead, all local, nothing pushed:
+- B1 done: Julia 1.11.9 installed (LLVM 16.0.6; 1.10 → 15.0.7, 1.12 → 18.1.7, 1.13 → 20.1.8 confirmed).
+  Pristine worktrees `wt/Enzyme-base` (upstream `95d7c9196`) and `wt/Enzyme.jl-base` (upstream `652d8bc6`).
+- B2 (Enzyme.jl tests, packaged libEnzyme, 1.13 and 1.10), B4 (lit on LLVM 15/16, base and with
+  the SPIR-V patch), B6 (probe kernels on oneAPI): three Opus 5.5 medium subagents running.
+- B3 (Enzyme.jl against a local libEnzyme) and X1 not started. B5 is covered by the O1/K1 runs.
+
+Upstream PRs for Enzyme and Enzyme.jl go on branches in the upstream repositories, not a
+fork (user, 2026-12-14; `gh` reports push access to both).
 
 ### K1 (2026-12-14): KA#986 step passes locally; the author rebased the PR themself
 
@@ -125,7 +132,7 @@ is shared with CI. `/tmp` is node-local with 2.6 TB free; home is NFS at 94 %.
 Notes:
 - All four upstream repositories (Enzyme, Enzyme.jl, oneAPI.jl, KernelAbstractions.jl) use `main` as the default branch.
 - Remotes in `oneAPI.jl/`: `origin` (JuliaGPU), `mine` (michel2323), `exanauts`, `alexis`.
-- Forks: `michel2323/oneAPI.jl` exists. `michel2323/Enzyme` and `michel2323/Enzyme.jl` do not.
+- Forks are not used for this work (user, 2026-12-14); PR branches go to the upstream repositories.
 
 ## The uncommitted WIP in `Enzyme/`
 
@@ -235,6 +242,7 @@ bounds-checked access, shared reads, dynamic loops, `@localmem` or `@synchronize
 
 ## Log
 
+- 2026-12-14: pushed `18ebd164` to KA#986. Started Phase B (B1 done; B2, B4, B6 running in subagents).
 - 2026-12-14: K1: #986 rebased locally onto KA `main` (`a35efd48`), oneAPI Enzyme step 10/10 on Julia 1.13 and 1.10. Not pushed. Refreshed the repository table; Enzyme WIP patch still applies to upstream `main`.
 - 2026-12-14: #771 merged (`ce771f8`); CI on `a30c180` was fully green (Buildkite 2071, ALCF 80569). K1, X1, F6 unblocked.
 - 2026-12-11: rebased #771 onto current `main` and pushed `a30c180` (KA suite 10/10 ×2 on 1.13 first). Made this folder a public git repository with submodules.

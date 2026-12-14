@@ -37,7 +37,7 @@ Parallel lanes once Phase B is done: {E0…E5}, {O1, J1}, then {O2, J2}.
   changes in `Enzyme/`.
 - Check: `for v in 1.10 1.11 1.12 1; do julia +$v -e 'println(VERSION, " ", Base.libllvm_version)'; done`
   prints LLVM 15, 16, 18, 20; `git -C wt/Enzyme-base status --short` is empty.
-- [ ]
+- [x] 2026-12-14: 1.11.9 installed; LLVM 15/16/18/20 confirmed; `wt/Enzyme-base` @ `95d7c9196`, `wt/Enzyme.jl-base` @ `652d8bc6`, `wt/KernelAbstractions.jl` cloned
 
 ### B2. Enzyme.jl CI with the packaged libEnzyme
 - Agent `env` · Depends: B1 · Size M (CI allows 120 min per job)
@@ -46,7 +46,7 @@ Parallel lanes once Phase B is done: {E0…E5}, {O1, J1}, then {O2, J2}.
 - Check: both runs finish; the summary line (tests passed / failed / errored / broken) is
   recorded in `STATE.md` as the baseline. Failures on pristine `main` are listed by test name,
   not fixed.
-- [ ]
+- [~] started 2026-12-14 (subagent)
 
 ### B3. Enzyme.jl CI with a locally built libEnzyme (pristine Enzyme)
 - Agent `env` · Depends: B1 · Size M
@@ -65,7 +65,7 @@ Parallel lanes once Phase B is done: {E0…E5}, {O1, J1}, then {O2, J2}.
 - Check: the targets `enzyme-ci.yml` runs complete on both versions; failing test names (ideally
   none) saved to `$S/logs/B4-lit-{15,16}-base.txt`. This replaces the LLVM 18 run with ~800
   mismatches as the reference.
-- [ ]
+- [~] started 2026-12-14 (subagent)
 
 ### B5. oneAPI.jl is functional on headroom with current `main`
 - Agent `env` · Depends: B1 · Size S
@@ -97,7 +97,7 @@ Parallel lanes once Phase B is done: {E0…E5}, {O1, J1}, then {O2, J2}.
   error / crash and the first error line; logs in `$S/logs/B6/`. Probes 1 forward+reverse
   Float32 are expected to pass (claim in #771); anything else is a finding.
 - Follow-up: the matrix decides whether J2, O3 and F1–F3 are needed.
-- [ ]
+- [~] started 2026-12-14 (subagent)
 
 ---
 
