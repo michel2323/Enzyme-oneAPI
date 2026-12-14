@@ -51,8 +51,10 @@ built-ins (all modes), `malloc` in reverse mode of dynamic loops, a wrong revers
 `@localmem`, and host-side `autodiff` over `@oneapi` launches. The SPIR-V patch is lit-clean on
 LLVM 15/16. Probes against a local libEnzyme with the SPIR-V patch: no cell changes, and `@localmem`
 reverse is intermittent with and without it (section "Probes against a local libEnzyme").
-Next: find out why `@localmem` reverse is wrong (look at the IR of the reverse kernel), and
-why `dynloop` reverse still calls `malloc` with the patch; then E0/E1. Not started.
+Root causes found (section "Root causes of the two kernel failures"): the SPIR-V barrier is
+not mirrored in the reverse pass (E4), and Enzyme's cache `malloc` is not mapped to a SPIR-V
+device allocator (J2/O4). Next: implement E4 in `wt/Enzyme-spirv` with a lit test and re-run
+`localmem`. Not started.
 
 Upstream PRs for Enzyme and Enzyme.jl go on branches in the upstream repositories, not a
 fork (user, 2026-12-14; `gh` reports push access to both).
@@ -300,6 +302,43 @@ sample is too small to say it helps. Not investigated: whether the shadow buffer
 uninitialised, shared wrongly between work-groups, or raced. Do not claim E3 fixes
 `@localmem` until this is understood.
 
+## Root causes of the two kernel failures (2026-12-14, from Enzyme's IR)
+
+IR printed with `probes/ka_dump_ir.jl` (`Enzyme.API.printall!`), patched and upstream builds,
+Reverse Float32. Both builds produce the same structure.
+
+**`localmem` reverse: the reverse kernel has no barrier.** The primal calls
+`_Z22__spirv_ControlBarrierjjj(2, 2, 784)` between writing and reading `@local_memory`. In
+`diffe…gpu_localmem_k…` the block that mirrors it (`invertL169.i`) is empty: `invertok71.i`
+adds into `@local_memory_shadow` (`atomicrmw fadd`) and `invertok52.i` reads the same shadow
+with nothing in between. So a work item can read its shadow slot before its partner wrote it,
+which is exactly the missing term and explains the intermittency. In the source,
+`AdjointGenerator.h` (about line 4845) re-emits barriers in the reverse pass only for the
+`nvvm_barrier*`, `nvvm_membar*` and `amdgcn_s_barrier` intrinsics; on SPIR-V the barrier is
+a plain function call, handled by neither upstream nor the patch (the patch only *creates*
+one for shadow zeroing). This is E4, and it is the fix for this probe.
+
+Second, unconfirmed issue in the same kernel: the shadow of work-group memory is zeroed only
+in `ReverseModeCombined` (`EnzymeLogic.cpp` about line 4787). KA differentiates in split mode
+(augmented forward and reverse are two kernels), so the patch's zeroing code (E3) is never
+reached there and `@local_memory_shadow` starts uninitialised in the reverse kernel. Not shown
+to cause wrong values here (the errors seen are a missing term, not garbage), and it would
+affect CUDA/AMDGPU the same way; not tested.
+
+**`dynloop` reverse: Enzyme's `malloc` has no SPIR-V counterpart.** The augmented forward
+kernel contains `%…_malloccache = call ptr @malloc(i64 …)` (`!enzyme_cache_alloc`) for the
+per-iteration cache; no `realloc`. That is what Enzyme emits on every GPU target (`forceMalloc`).
+It works on CUDA because `malloc` is a PTX intrinsic for GPUCompiler (`ptx.jl`:
+`ptx_intrinsics`); for SPIR-V nothing resolves the symbol, and GPUCompiler rejects it. Enzyme.jl
+only maps the other way (`gpu_malloc` → `malloc` before Enzyme runs, `validation.jl:1053`).
+The fix is on the Julia side: map Enzyme's `malloc`/`free` to the back end's runtime
+allocator after Enzyme (J2), plus the 1 KiB device heap in oneAPI.jl (O4). The Enzyme C++
+patch cannot fix it; its `ReplaceReallocs` part matters only once a `realloc` shows up.
+
+Consequence for the PR stack: E1 (target recognition) and E3 (zeroing) have no observable
+effect on any probe today; E4 (mirror the SPIR-V barrier) is the first Enzyme change with a
+user-visible fix, and E5/J2 (math built-ins) fixes the most common failure.
+
 ## Baselines (filled in by Phase B)
 
 | Task | Result |
@@ -312,6 +351,7 @@ uninitialised, shared wrongly between work-groups, or raced. Do not claim E3 fix
 
 ## Log
 
+- 2026-12-14: root causes from IR: no barrier in the reverse kernel on SPIR-V (`localmem`); unmapped `malloc` (`dynloop`).
 - 2026-12-14: probes against local libEnzyme (patched and upstream): the SPIR-V patch changes no probe result; `localmem` reverse is intermittent on both.
 - 2026-12-14: B6 done: probe matrix recorded (22/34 pass; four distinct failure causes).
 - 2026-12-14: B4 done: lit baseline on LLVM 15/16 (3 `gcpres*` failures on pristine upstream with `LLVM_full_jll`); the SPIR-V patch changes nothing else and its 2 tests pass.

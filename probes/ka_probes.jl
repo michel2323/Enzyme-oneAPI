@@ -354,4 +354,4 @@ function main(args)
     exit(ok ? 0 : 1)
 end
 
-main(ARGS)
+abspath(PROGRAM_FILE) == (@__FILE__) && main(ARGS)
