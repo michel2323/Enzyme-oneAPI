@@ -33,7 +33,7 @@ Parallel lanes once Phase B is done: {E0…E5}, {O1, J1}, then {O2, J2}.
 - Do: `juliaup add 1.11`; confirm `julia +1.10`, `+1.11`, `+1.12`, `+1` (1.13) start. Create
   `$S/{build,logs}` and `$S/gpu.lock`. Create worktrees `wt/Enzyme-base` (`origin/main` of
   Enzyme), `wt/oneAPI.jl` (`origin/main` of oneAPI.jl), clone KernelAbstractions.jl to
-  `wt/KernelAbstractions.jl`. Do not touch `oneAPI.jl/` (`lapack-info`) or the uncommitted
+  `wt/KernelAbstractions.jl` (done 2026-12-14). Do not touch `oneAPI.jl/` (`lapack-info`) or the uncommitted
   changes in `Enzyme/`.
 - Check: `for v in 1.10 1.11 1.12 1; do julia +$v -e 'println(VERSION, " ", Base.libllvm_version)'; done`
   prints LLVM 15, 16, 18, 20; `git -C wt/Enzyme-base status --short` is empty.
@@ -279,7 +279,8 @@ Every J task ends with `git runic main` and the B2 recipe restricted to the touc
 - Agent `ka` · Depends: O1 · Size S
 - Do: run the commands of the `oneapi_enzyme` step of #986 locally against the O1 branch.
 - Check: exit status 0 on Julia 1.10 and 1.13 on headroom.
-- [ ]
+- [x] 2026-12-14: rebased onto KA `main` locally (`wt/KernelAbstractions.jl`, `enzyme-ci-oneapi` @ `a35efd48`); `scripts/ka-ci-step.sh` exits 0 with 10/10 on Julia 1.13.4 and 1.10.12 against oneAPI.jl `main`
+- [ ] push to `vc/enzyme-ci-oneapi` (#986); needs the user's go-ahead
 
 ---
 

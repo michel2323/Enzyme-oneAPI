@@ -11,7 +11,7 @@ stacked upstream PRs. It holds three independent upstream checkouts plus trackin
 - `Enzyme/` — EnzymeAD/Enzyme, the C++ LLVM plugin (sources in `enzyme/Enzyme/`, lit tests in `enzyme/test/`).
 - `Enzyme.jl/` — EnzymeAD/Enzyme.jl, the Julia front end. Has its own `CLAUDE.md` (Runic formatting, no closures in runtime/compiler helpers); follow it when editing there.
 - `oneAPI.jl/` — JuliaGPU/oneAPI.jl. The user's own checkout, on their branch with untracked scratch files. Do not change its branch or working tree; work in a worktree under `wt/` instead.
-- `wt/` — git worktrees of `oneAPI.jl/` (e.g. `wt/oneAPI.jl` for the #771 branch).
+- `wt/` — git-ignored working copies: worktrees of `oneAPI.jl/` (`wt/oneAPI.jl`, the merged #771 commit) and a clone of KernelAbstractions.jl (`wt/KernelAbstractions.jl`, default branch `main`).
 - `probes/` — small Julia scripts that run KernelAbstractions' Enzyme suite against oneAPI.
 - `PLAN.md` (design, LLVM matrix, CI recipes, PR stack P1–P13, no P12), `TASK.md` (checkable tasks with dependencies), `STATE.md` (current state and log).
 
@@ -25,7 +25,7 @@ dependency order: Enzyme → `Enzyme_jll` → Enzyme.jl → oneAPI.jl / KernelAb
 
 1. **Enzyme (C++)** transforms LLVM IR. GPU-specific behaviour is keyed on the target triple and on vendor function names (`__nv_*`, `__ocml_*`, `air.*`, barrier intrinsics). Upstream has no SPIR-V case.
 2. **Enzyme.jl** drives Enzyme from Julia via GPUCompiler. For every non-native target it already requests atomic accumulation. Its device error path (`emit_error` in `src/jlrt.jl`) and `mark_gpu_intrinsics!` (`src/llvm/attributes.jl`) only handle PTX and GCN; `process_module` (`src/compiler.jl`) only GCN and Metal.
-3. **oneAPI.jl** compiles Julia to SPIR-V with GPUCompiler's `SPIRVCompilerTarget`. Enzyme sees the triple `spirv64-unknown-unknown-unknown` (LLVM back end, default) or `spir64-unknown-unknown` (Khronos translator, `ONEAPI_LTS=1`). Its `ext/EnzymeCoreExt.jl` (PR #771) implements `EnzymeCore.compiler_job_from_backend` for `oneAPIBackend`.
+3. **oneAPI.jl** compiles Julia to SPIR-V with GPUCompiler's `SPIRVCompilerTarget`. Enzyme sees the triple `spirv64-unknown-unknown-unknown` (LLVM back end, default) or `spir64-unknown-unknown` (Khronos translator, `ONEAPI_LTS=1`). Its `ext/EnzymeCoreExt.jl` (PR #771, merged 2026-12-14, on `main`) implements `EnzymeCore.compiler_job_from_backend` for `oneAPIBackend`.
 4. **KernelAbstractions** has the Enzyme extension that actually differentiates kernels: the tape is allocated on the host, and the augmented forward and reverse passes run as two device kernels. Its shared suite `test/extensions/enzyme.jl` (`enzyme_testsuite(backend, ArrayT, supports_reverse, T)`) is the cross-backend test target; it only covers simple `@inbounds` kernels.
 
 Metal is not a precedent for SPIR-V: it uses Apple's AIR format, not SPIR-V.
@@ -52,7 +52,7 @@ julia +1 --project=. -e 'using Pkg; Pkg.test(; test_args=["--quickfail", "fft"])
 julia +1 --project=test test/runtests.jl --quickfail extensions/enzyme                # after Pkg.develop(path=".") into test/
 ```
 
-KernelAbstractions' Enzyme suite on oneAPI (the acceptance check for #771):
+KernelAbstractions' Enzyme suite on oneAPI (`scripts/ka-suite.sh` wraps this; `scripts/ka-ci-step.sh` runs the oneAPI Enzyme step of KA's Buildkite pipeline against oneAPI.jl `main`):
 
 ```bash
 julia +1 --project=<env> probes/ka_enzyme_setup.jl <path to oneAPI.jl worktree>

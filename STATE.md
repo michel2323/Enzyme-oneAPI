@@ -11,7 +11,7 @@ Buildkite build 2071 (Julia 1.10 and 1.13, validation), ALCF pipeline 80569, Doc
 `oneAPIBackend` now has `EnzymeCore.compiler_job_from_backend` on `main`; it is not in a
 registered release yet (check `Project.toml` version / the registry before relying on it).
 
-Unblocked by the merge: K1 (KA#986, still an open draft and now CONFLICTING with KA `master`;
+Unblocked by the merge: K1 (KA#986, still an open draft and CONFLICTING with KA `main`;
 it can point at oneAPI.jl `main` until a release), X1, and F6 (re-test OpenCL.jl#621). None
 started.
 
@@ -44,8 +44,30 @@ machine, `scripts/pin.sh` records the current commits and the Enzyme patch). hea
 rebooted around 2026-12-10 and `/tmp` was wiped; the depot and logs under `/tmp/mschanen` were
 recreated on 2026-12-11.
 
-Next: read the CI result of `a30c180`, then K1 (KA#986 against the merged or updated branch), X1 (AMDGPU reference on pinwheel),
-Phase B (B2–B4, B6). None of these has been started or approved.
+Next: finish K1 (below), then X1 (AMDGPU reference on pinwheel) and Phase B (B2–B4, B6).
+X1 and Phase B are not started.
+
+### K1 (2026-12-14): KA#986 rebased locally, step passes, not pushed
+
+`wt/KernelAbstractions.jl`, branch `enzyme-ci-oneapi` @ `a35efd48`: KA `main` (`18e02d2f`) plus
+the one remaining #986 commit (`ad06ed57`, cherry-picked cleanly; the other 20 commits of the
+PR branch are already on `main` through #826 and the CUDA/AMDGPU CI change). Two adaptations:
+the "intermediate releases" condition got `&& build.branch !~ /^ci\/pr-/` like every other
+step since KA#1006, and the commit message now says oneAPI.jl `main` implements the hook
+since #771. Diff against `main`: 57 added lines in `.buildkite/pipeline.yml`.
+
+`scripts/ka-ci-step.sh` runs the step's commands (without `--code-coverage`) with oneAPI.jl
+`main` (`edd7aaf`) cloned by KA's `develop_backend.jl`, on headroom:
+
+| Julia | Element type | Result |
+|---|---|---|
+| 1.13.4 | Float64 | 10/10 pass |
+| 1.10.12 | Float64 | 10/10 pass |
+
+Enzyme 0.13.222 (registry), KA 0.10.9 and KernelInterface 0.4.8 from the checkout
+(`check_sources.jl` confirmed), oneAPI 2.11.0 from `main`. Logs:
+`/tmp/mschanen/enzyme-oneapi/logs/K1-{1,1.10}.log`. Not done: pushing to the PR branch
+`vc/enzyme-ci-oneapi` (needs the user's go-ahead), marking #986 ready, Julia 1.11/1.12.
 
 ## Side fix: oneAPI.jl#810 (merged 2026-12-09)
 
@@ -87,18 +109,17 @@ is shared with CI. `/tmp` is node-local with 2.6 TB free; home is NFS at 94 %.
 
 | Checkout | Branch @ SHA | vs upstream | Working tree |
 |---|---|---|---|
-| `Enzyme/` | `main` @ `1e20f703a` | 5 behind `origin/main` (`25e8102f4`); upstream touched `Utils.h` | **Uncommitted SPIR-V WIP**, see below. `enzyme/build/` (git-ignored): Release build against system LLVM 18. |
-| `Enzyme.jl/` | `main` @ `75b93bf2` (v0.13.222 unreleased) | equal to `origin/main` | clean |
-| `oneAPI.jl/` | `lapack-info` @ `240b7fc` (remote `alexis`) | 1 ahead, 54 behind `origin/main` (`0fce60c`, v2.11.0) | untracked scratch files (`mwe*.jl`, `broadcasting*.jl`, `.cursor/`, …). Not to be used for this work; use a worktree from `origin/main`. |
+| `Enzyme/` (submodule) | `main` @ `1e20f703a` | 64 behind upstream `main` (`165f497f4`, 2026-12-14); upstream changed `Utils.cpp`/`Utils.h` heavily | **Uncommitted SPIR-V WIP**, see below; saved as `patches/enzyme-spirv-wip.patch`, which still applies cleanly to upstream `165f497f4` (checked with `git apply --check`, not built). `enzyme/build/` (git-ignored): Release build against system LLVM 18. |
+| `Enzyme.jl/` (submodule) | `main` @ `75b93bf2` (v0.13.222) | 42 behind upstream `main` (`0d34a12a`, 2026-12-14) | clean |
+| `oneAPI.jl/` (submodule path, the user's checkout) | `lapack-info` @ `240b7fc` | far behind `main` (`edd7aaf`, 2026-12-14, contains #771) | untracked scratch files. Not to be used for this work. The submodule pin (`a30c180`) is taken from `wt/oneAPI.jl`. |
+| `wt/oneAPI.jl` (worktree) | `enzyme/1-ka` @ `a30c180` | the merged #771 head; 1 commit before `ce771f8` on `main` | clean |
+| `wt/oneAPI-main` (worktree) | `fix-fft-opencl` @ `d351cbd` | merged as #810 | can be removed |
+| `wt/KernelAbstractions.jl` (clone, git-ignored, not a submodule) | `enzyme-ci-oneapi` | KA `main` (`18e02d2f`) + the #986 commit | see K1 |
 
 Notes:
-- oneAPI.jl's default branch is `main`. The local `origin/master` and `origin/HEAD` refs are
-  stale (`b1e6d25`). `origin` was fetched in this session.
+- All four upstream repositories (Enzyme, Enzyme.jl, oneAPI.jl, KernelAbstractions.jl) use `main` as the default branch.
 - Remotes in `oneAPI.jl/`: `origin` (JuliaGPU), `mine` (michel2323), `exanauts`, `alexis`.
 - Forks: `michel2323/oneAPI.jl` exists. `michel2323/Enzyme` and `michel2323/Enzyme.jl` do not.
-- KernelAbstractions.jl is not checked out yet (B1).
-- Worktrees of `oneAPI.jl/`: `wt/oneAPI.jl` (`enzyme/1-ka` @ `697c74b`, behind the PR branch), `wt/oneAPI-main` (`fix-fft-opencl` @ `d351cbd`, merged upstream as #810; can be removed).
-- oneAPI.jl `origin/main` has moved past `0fce60c` (#810, #809, #811, #805, #806); local refs were not re-fetched.
 
 ## The uncommitted WIP in `Enzyme/`
 
@@ -127,7 +148,7 @@ What was not verified: LLVM 15/16 (the CI versions), any Julia build, anything o
 |---|---|---|
 | JuliaGPU/KernelAbstractions.jl#826 "Enzyme support for KA 0.10" | merged 2026-11-18, in KA 0.10.9 | KA's `EnzymeExt` and `test/extensions/enzyme.jl` (`enzyme_testsuite`); CUDA and AMDGPU Enzyme jobs in KA's Buildkite |
 | JuliaGPU/oneAPI.jl#771 "EnzymeCore extension for KA's Enzyme support" (vchuravy, branch `vc/enzyme`) | **merged 2026-12-14** as `ce771f8` (head `a30c180`) | = P6. KA suite passes forward+reverse on Arc A770 (author) and Max 1100 (O1). |
-| JuliaGPU/KernelAbstractions.jl#986 "[CI] Test the Enzyme extension on oneAPI" | open draft, conflicts with `master` (2026-12-14) | = P7, unblocked: #771 merged |
+| JuliaGPU/KernelAbstractions.jl#986 "[CI] Test the Enzyme extension on oneAPI" | open draft, conflicts with `main` (2026-12-14) | = P7, unblocked: #771 merged |
 | JuliaGPU/OpenCL.jl#642, #615 (SPIRVIntrinsics built-ins: `enzyme_type`, `nofree`) | merged, SPIRVIntrinsics 1.6.2 registered | Julia-side workaround for what E2 teaches Enzyme natively |
 | JuliaGPU/OpenCL.jl#621 (same extension for OpenCL.jl) | open draft; reverse fails with a `SimpleGVN` assertion | F6 |
 | EnzymeAD/Enzyme.jl#3405 "Support SPIR-V device targets" (vchuravy) | open draft since July, base `vc/gpucompiler-2.0` | Overlaps J1/J2. Reports an LLVM SPIR-V back end crash in `selectExtractVal` on reverse-mode tapes (F1). |
@@ -208,6 +229,7 @@ bounds-checked access, shared reads, dynamic loops, `@localmem` or `@synchronize
 
 ## Log
 
+- 2026-12-14: K1: #986 rebased locally onto KA `main` (`a35efd48`), oneAPI Enzyme step 10/10 on Julia 1.13 and 1.10. Not pushed. Refreshed the repository table; Enzyme WIP patch still applies to upstream `main`.
 - 2026-12-14: #771 merged (`ce771f8`); CI on `a30c180` was fully green (Buildkite 2071, ALCF 80569). K1, X1, F6 unblocked.
 - 2026-12-11: rebased #771 onto current `main` and pushed `a30c180` (KA suite 10/10 ×2 on 1.13 first). Made this folder a public git repository with submodules.
 - 2026-12-11: removed K2 / P12 (extended KA suite) from the plan at the user's request.

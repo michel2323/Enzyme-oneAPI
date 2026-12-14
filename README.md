@@ -45,6 +45,14 @@ oneAPI.jl from the checkout and Enzyme from the registry. Expected: 10 of 10 tes
 type. Use `Float32` only on GPUs without native double precision. Logs go to
 `$ENZYME_ONEAPI_WORK/logs`.
 
+To run the "oneAPI Enzyme" step of KernelAbstractions' Buildkite pipeline
+(JuliaGPU/KernelAbstractions.jl#986) the way CI does, against oneAPI.jl `main`:
+
+```bash
+git clone https://github.com/JuliaGPU/KernelAbstractions.jl wt/KernelAbstractions.jl   # then check out the branch to test
+scripts/ka-ci-step.sh                          # JULIA="julia +1.10" for another version
+```
+
 To run a test file of oneAPI.jl itself:
 
 ```bash
