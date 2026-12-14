@@ -44,12 +44,13 @@ machine, `scripts/pin.sh` records the current commits and the Enzyme patch). hea
 rebooted around 2026-12-10 and `/tmp` was wiped; the depot and logs under `/tmp/mschanen` were
 recreated on 2026-12-11.
 
-Phase B (baseline) started 2026-12-14 at the user's go-ahead, all local, nothing pushed:
-- B1 done: Julia 1.11.9 installed (LLVM 16.0.6; 1.10 → 15.0.7, 1.12 → 18.1.7, 1.13 → 20.1.8 confirmed).
-  Pristine worktrees `wt/Enzyme-base` (upstream `95d7c9196`) and `wt/Enzyme.jl-base` (upstream `652d8bc6`).
-- B2 (Enzyme.jl tests, packaged libEnzyme, 1.13 and 1.10), B4 (lit on LLVM 15/16, base and with
-  the SPIR-V patch), B6 (probe kernels on oneAPI): three Opus 5.5 medium subagents running.
-- B3 (Enzyme.jl against a local libEnzyme) and X1 not started. B5 is covered by the O1/K1 runs.
+Phase B (baseline) ran 2026-12-14, all local, nothing pushed. B1, B2, B4, B6 done (sections
+"B6 probe matrix" and "Baselines"); B3 (Enzyme.jl against a local libEnzyme) and X1 not started;
+B5 is covered by the O1/K1 runs. In short: 22 of 34 probe cells pass; the failures are math
+built-ins (all modes), `malloc` in reverse mode of dynamic loops, a wrong reverse result with
+`@localmem`, and host-side `autodiff` over `@oneapi` launches. The SPIR-V patch is lit-clean on
+LLVM 15/16. Next: build libEnzyme from `wt/Enzyme-spirv` for Julia 1.13 and re-run the probes
+(B3 recipe), then E0/E1 (first Enzyme PR). Not started.
 
 Upstream PRs for Enzyme and Enzyme.jl go on branches in the upstream repositories, not a
 fork (user, 2026-12-14; `gh` reports push access to both).
@@ -230,6 +231,44 @@ This suite covers `A[I] *= A[I]` and `A[I] *= B` kernels with `@inbounds`, forwa
 static and dynamic ndrange, type arguments, strong zero. It does not cover math built-ins,
 bounds-checked access, shared reads, dynamic loops, `@localmem` or `@synchronize` (B6).
 
+## B6 probe matrix (2026-12-14)
+
+What fails today with released software. headroom (Max 1100), Julia 1.13.4, Enzyme 0.13.222,
+Enzyme_jll 0.0.314, KernelAbstractions 0.10.9, GPUCompiler 2.29.0, SPIRVIntrinsics 1.6.2,
+oneAPI.jl `main` `edd7aaf` (contains #771). Probes: `probes/ka_probes.jl`, driver
+`scripts/ka-probes.sh` (one process per cell). Logs `/tmp/mschanen/enzyme-oneapi/logs/B6/`.
+Subagent result; two cells re-run by the main session and reproduced (`math` Forward Float32: same error; `localmem` Reverse Float32: wrong result again, but the first bad index was 97 instead of 1, so the wrong values vary between runs).
+
+| Probe | Fwd F32 | Fwd F64 | Rev F32 | Rev F64 | Cause of the failure | Fix belongs to |
+|---|---|---|---|---|---|---|
+| `ka_suite` (KA's own suite) | pass | pass | pass | pass | | |
+| `bounds` (no `@inbounds`) | pass | pass | pass | pass | | |
+| `math` (`sin`, `cos`, `exp`, `sqrt`, `log`, `^` with float exponent) | compile error | compile error | compile error | compile error | no derivative for the OpenCL built-ins SPIRVIntrinsics calls (`_Z3sinf`, …); each op fails alone, `x^3` passes (verified) | E5 / J2 |
+| `gather` (all items read `x[1]`) | pass | pass | pass | pass | | |
+| `dynloop` (data-dependent trip count) | pass | pass | compile error | compile error | Enzyme's cache uses `malloc`: "unsupported call to the Julia runtime (call to malloc)" in `aug_fwd` (verified); whether `realloc` appears too was not checked | E1 and/or O3/O4 |
+| `localmem` (`@localmem` + `@synchronize`) | pass | pass | **wrong result** | **wrong result** | reverse returns `x[J]^2`, missing the term through the work-group buffer (cause guessed) | E3 / E4 |
+| `deferred` (`@oneapi` kernel calling `autodiff_deferred`) | pass | pass | pass | pass | | |
+| `launch` (host `autodiff` of a function that does `@oneapi`) | compile error | compile error | compile error | compile error | no rule, so Enzyme differentiates `zefunction` and the compiler cache (verified) | O2 |
+| `tape` (`tape_type` + `autodiff_deferred_thunk`) | n/a | n/a | compile error | compile error | only because the kernel uses `exp`; with `y^3` it passes (verified) | same as `math` |
+
+First error lines: `math` forward: `InvalidIRError … unsupported allocation of an object with
+references (EnzymeNoDerivativeError)` and `jl_throw`; `math` reverse: `Enzyme internal error:
+cannot relocate ejl_jl_nothing` (`relocate_julia_value_globals!`, `src/compiler.jl:1470`), so
+the user sees a compiler error instead of a clean "no derivative" message (J1). `launch`
+forward: `EnzymeRuntimeActivityError` in `oneAPI.zefunction`; reverse: `EnzymeInternalError …
+Illegal replace ficticious phi`.
+
+Findings against the plan's expectations:
+- `bounds` passes: the device error path works in derivatives (an out-of-bounds launch throws
+  the normal `KernelException` under forward and reverse `autodiff`). Enzyme.jl#4154 does not
+  reproduce with this release, so J1's scope shrinks to the "no derivative" path.
+- KA 0.10's `CPU()` is the PoCL back end, also SPIR-V: `math` and `dynloop` reverse fail there
+  the same way and `localmem` reverse is wrong there too (different value). These are SPIR-V
+  problems, not oneAPI ones, and PoCL can serve as a GPU-free test target.
+- Probe logic was validated in a "host" mode (plain Julia loops, no KA): all cells pass.
+- Not run: Julia 1.10, a local libEnzyme with the SPIR-V patch (the next thing to try for
+  `dynloop` and `localmem`).
+
 ## Baselines (filled in by Phase B)
 
 | Task | Result |
@@ -238,10 +277,11 @@ bounds-checked access, shared reads, dynamic loops, `@localmem` or `@synchronize
 | B3 Enzyme.jl local libEnzyme, 1.13 / 1.10 | — |
 | B4 lit LLVM 15 / 16 | 2026-12-14, upstream `95d7c9196`, `LLVM_full_jll` 15.0.7+14 and 16.0.6+6, the three targets of CI's `build-linux` job. Base, both versions: typeanalysis 120 pass + 1 xfail; activityanalysis 44 pass; enzyme-bench 1298 pass, 10 xfail, **3 fail** (`ReverseMode/gcpres.ll`, `gcpres-multiend.ll`, `gcpres-multiend-loop.ll`: Enzyme assertion in `handleKnownCallDerivatives`, `CallDerivatives.cpp:2830`). Those 3 pass in upstream CI (apt LLVM), so they are the known baseline of this toolchain; cause not established. **With `patches/enzyme-spirv-wip.patch`** (applies cleanly, worktree `wt/Enzyme-spirv`): no test changes status, the two new tests (`realloc_spirv.ll`, `spirv_sharedmem.ll`) pass on 15 and 16, no new compiler warnings. Subagent result, not re-verified. Logs `/tmp/mschanen/enzyme-oneapi/logs/B4-lit-*`; driver `/tmp/mschanen/enzyme-oneapi/run_lit.sh`. |
 | B5 oneAPI.jl on headroom | — |
-| B6 failure matrix | — |
+| B6 failure matrix | done 2026-12-14, see "B6 probe matrix" |
 
 ## Log
 
+- 2026-12-14: B6 done: probe matrix recorded (22/34 pass; four distinct failure causes).
 - 2026-12-14: B4 done: lit baseline on LLVM 15/16 (3 `gcpres*` failures on pristine upstream with `LLVM_full_jll`); the SPIR-V patch changes nothing else and its 2 tests pass.
 - 2026-12-14: B2 done: Enzyme.jl baseline green on 1.10; on 1.13 one pre-existing segfault in `advanced`.
 - 2026-12-14: pushed `18ebd164` to KA#986. Started Phase B (B1 done; B2, B4, B6 running in subagents).

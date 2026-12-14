@@ -74,7 +74,7 @@ Parallel lanes once Phase B is done: {E0…E5}, {O1, J1}, then {O2, J2}.
   and `GPU julia +1 --project -e 'using Pkg; Pkg.test(; test_args=["--quickfail", "execution", "kernelabstractions"])'`.
 - Check: `oneAPI.functional()` is true; `versioninfo` shows the Max 1100 and whether
   Float64 is native; both test groups pass. Record driver, IGC and `ONEAPI_LTS` state.
-- [ ]
+- [x] covered by O1 and K1 (oneAPI.jl `main` runs KA's tests and Enzyme suite on the Max 1100, native Float64); `deps/build_ci.jl` not run
 
 ### B6. Probe kernels and failure matrix
 - Agent `env` · Depends: B5, B2 · Size M
@@ -97,7 +97,7 @@ Parallel lanes once Phase B is done: {E0…E5}, {O1, J1}, then {O2, J2}.
   error / crash and the first error line; logs in `$S/logs/B6/`. Probes 1 forward+reverse
   Float32 are expected to pass (claim in #771); anything else is a finding.
 - Follow-up: the matrix decides whether J2, O3 and F1–F3 are needed.
-- [~] started 2026-12-14 (subagent)
+- [x] 2026-12-14: matrix in `STATE.md` ("B6 probe matrix"); `probes/ka_probes.jl`, `scripts/ka-probes.sh`. Fails: `math` (all), `dynloop` reverse, `localmem` reverse (wrong result), `launch` (all), `tape` (via `exp`)
 
 ---
 
