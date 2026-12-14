@@ -280,7 +280,7 @@ Every J task ends with `git runic main` and the B2 recipe restricted to the touc
 - Do: run the commands of the `oneapi_enzyme` step of #986 locally against the O1 branch.
 - Check: exit status 0 on Julia 1.10 and 1.13 on headroom.
 - [x] 2026-12-14: rebased onto KA `main` locally (`wt/KernelAbstractions.jl`, `enzyme-ci-oneapi` @ `a35efd48`); `scripts/ka-ci-step.sh` exits 0 with 10/10 on Julia 1.13.4 and 1.10.12 against oneAPI.jl `main`
-- [ ] #986 was rebased by its author on 2026-12-14 (`f4750bb4`); the local push was not made. Open: the `ci/pr-` condition and the stale commit message (see `STATE.md`)
+- [x] 2026-12-14: #986 rebased by its author (`f4750bb4`); pushed the `ci/pr-` condition on top as `18ebd164`. Remaining: mark ready / merge (maintainers)
 
 ---
 

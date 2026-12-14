@@ -68,12 +68,12 @@ Enzyme 0.13.222 (registry), KA 0.10.9 and KernelInterface 0.4.8 from the checkou
 (`check_sources.jl` confirmed), oneAPI 2.11.0 from `main`. Logs:
 `/tmp/mschanen/enzyme-oneapi/logs/K1-{1,1.10}.log`. Not run: Julia 1.11/1.12.
 
-**Push not made.** The user approved a force-push over `ad06ed57`, but the lease failed: the
-author (vchuravy) had rebased #986 themself on 2026-12-14 16:06 UTC to `f4750bb4`, on KA `main`
-`7b012e0d`. The PR is now MERGEABLE, still a draft. Their version differs from the local
-one only in the two adaptations above (the `ci/pr-` condition is missing in the
-"intermediate releases" step, and the message still says oneAPI.jl `main` does not implement
-the hook). Overwriting their rebase needs a fresh go-ahead.
+The author (vchuravy) rebased #986 themself on 2026-12-14 16:06 UTC to `f4750bb4` (KA `main`
+`7b012e0d`), so the approved force-push of the local rebase was not made (lease failed).
+Instead, at the user's request, the `ci/pr-` condition went on top as a separate commit,
+`18ebd164` (authored by the user, fast-forward push, 2026-12-14). Valentin's commit and its
+message are untouched. #986 head is `18ebd164`, mergeable, still a draft; the step as pushed
+was not re-run locally (same commands as the tested local rebase).
 
 ## Side fix: oneAPI.jl#810 (merged 2026-12-09)
 
@@ -154,7 +154,7 @@ What was not verified: LLVM 15/16 (the CI versions), any Julia build, anything o
 |---|---|---|
 | JuliaGPU/KernelAbstractions.jl#826 "Enzyme support for KA 0.10" | merged 2026-11-18, in KA 0.10.9 | KA's `EnzymeExt` and `test/extensions/enzyme.jl` (`enzyme_testsuite`); CUDA and AMDGPU Enzyme jobs in KA's Buildkite |
 | JuliaGPU/oneAPI.jl#771 "EnzymeCore extension for KA's Enzyme support" (vchuravy, branch `vc/enzyme`) | **merged 2026-12-14** as `ce771f8` (head `a30c180`) | = P6. KA suite passes forward+reverse on Arc A770 (author) and Max 1100 (O1). |
-| JuliaGPU/KernelAbstractions.jl#986 "[CI] Test the Enzyme extension on oneAPI" | open draft, rebased by the author to `f4750bb4`, mergeable (2026-12-14) | = P7, unblocked: #771 merged |
+| JuliaGPU/KernelAbstractions.jl#986 "[CI] Test the Enzyme extension on oneAPI" | open draft, head `18ebd164` (author's rebase + `ci/pr-` condition), mergeable (2026-12-14) | = P7, unblocked: #771 merged |
 | JuliaGPU/OpenCL.jl#642, #615 (SPIRVIntrinsics built-ins: `enzyme_type`, `nofree`) | merged, SPIRVIntrinsics 1.6.2 registered | Julia-side workaround for what E2 teaches Enzyme natively |
 | JuliaGPU/OpenCL.jl#621 (same extension for OpenCL.jl) | open draft; reverse fails with a `SimpleGVN` assertion | F6 |
 | EnzymeAD/Enzyme.jl#3405 "Support SPIR-V device targets" (vchuravy) | open draft since July, base `vc/gpucompiler-2.0` | Overlaps J1/J2. Reports an LLVM SPIR-V back end crash in `selectExtractVal` on reverse-mode tapes (F1). |
