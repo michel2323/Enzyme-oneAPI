@@ -451,6 +451,8 @@ read, Julia 1.10. Logs `/tmp/mschanen/enzyme-oneapi/logs/probes-{e4,base}/repeat
 
 ## Log
 
+- 2026-12-15: barrier PR prepared locally: `9853f35f2` on `spirv-barrier` (base upstream `aeded78cf`), verified standalone; description in `prs/P4.md`. Not pushed. On `aeded78cf` the three `gcpres*` lit tests pass and `blas/trsm_r.ll` fails with this toolchain (pristine too).
+- 2026-12-15: J5 (subagent): the preallocated-tape stack passes on PoCL; on oneAPI the tape buffer is in address space 0 (private memory), so cached values are lost. Follow-up subagent is changing the address space locally on top of the three PR heads.
 - 2026-12-15: E6.1/E6.2 done (subagent): the missing shadow zeroing in split mode (I1) is the cause of the PoCL failure (I10); not observable on the Max 1100. Next for it: E6.4 (fix), E6.3 (AMDGPU) with X1.
 - 2026-12-15: user decisions: open an Enzyme PR for the barrier fix; report the zeroing issue only together with a fix and PR; add `oneAPIBackend` support to the preallocated-tape rule. Barrier change isolated onto upstream `aeded78cf` (`wt/Enzyme-barrier`, `patches/enzyme-spirv-barrier.patch`); verification running.
 - 2026-12-15: E4.1–E4.3 done (subagent), E4.4 on oneAPI: 0/100 wrong with the barrier fix vs 16/100 upstream. PoCL still wrong 50/50 (I10).

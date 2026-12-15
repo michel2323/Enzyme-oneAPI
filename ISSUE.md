@@ -159,6 +159,9 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
   They pass in upstream CI (apt LLVM). Cause not established; probably an assertions-enabled
   LLVM build.
 - **Handling:** treated as the baseline of this toolchain. Any other lit failure is a finding.
+- **2026-12-15:** on upstream `aeded78cf` these three pass; instead `ReverseMode/blas/trsm_r.ll`
+  fails (value-name mismatch in a `CHECK`), on pristine upstream too. Upstream CI for that
+  commit had not finished when checked.
 
 ## I9. Enzyme.jl `advanced` segfaults on Julia 1.13 on pristine `main`
 
