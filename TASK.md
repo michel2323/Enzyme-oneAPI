@@ -177,7 +177,7 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
   block contains the same call with the same operands. A second function for the OpenCL
   spelling (`_Z7barrierj`).
 - Check: the test fails on `wt/Enzyme-base` (no barrier in the reverse block) on LLVM 15 and 16.
-- [ ]
+- [x] 2026-12-15: `spirv-barrier.ll` (combined and split mode, SPIR-V and three OpenCL spellings); fails on base on 15 (both pass managers) and 16 at the missing barrier. Subagent result
 
 #### E4.2 Recognise barrier calls
 - Do: add `isGPUBarrierCall(const CallBase &)` covering the intrinsics and the calls
@@ -188,12 +188,12 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
   decides (mirror in reverse, inactive, not cached, no unwind) in the commit message.
 - Check: E4.1's test passes on LLVM 15 and 16; `nvvm-barrier-args.ll` and the `sharedmem*`
   tests still pass.
-- [ ]
+- [x] 2026-12-15: `isGPUBarrierCall` / `isSPIRVBarrierName`; mirroring in `handleKnownCallDerivatives` (`CallDerivatives.cpp`), since a plain call never reaches the intrinsic switch. Uncommitted in `wt/Enzyme-spirv`, saved as `patches/enzyme-spirv-wip+e4.patch`. `nvvm-barrier-args.ll` only runs on LLVM > 20, so the NVVM path is untested here
 
 #### E4.3 Lit regression run
 - Do: the three CI targets on LLVM 15 and 16 (`$S/run_lit.sh`).
 - Check: failure list identical to `B4-lit-{15,16}-base.txt` (the three `gcpres*`, I8).
-- [ ]
+- [x] 2026-12-15: identical on 15 and 16 (enzyme-bench 1301 pass, 10 xfail, 3 fail). Logs `$S/logs/E4-lit-*`. Subagent result
 
 #### E4.4 Probe on the device
 - Do: `scripts/probes-local-enzyme.sh` with the E4 tree (Julia 1.13); dump the reverse kernel
@@ -202,7 +202,7 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
   PoCL (`cpu` target). Re-run the whole probe matrix once.
 - Check: 0 wrong results in 30 runs (before: 5 of 8 Float32 runs wrong); no other cell of the
   matrix changes. If wrong results remain, record the rate and go to E6 before claiming a fix.
-- [ ]
+- [~] 2026-12-15: oneAPI: 0 wrong in 100 launches with the fix (50 Float32, 50 Float64, one process each); upstream build in the same test: 13/50 and 3/50. **PoCL: 50/50 wrong with and without the fix** (deterministic, too large instead of a missing term; I10) → E6. IR dump and matrix re-run in progress
 
 - [ ] E4 (all subtasks)
 

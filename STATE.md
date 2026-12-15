@@ -66,6 +66,9 @@ KA#1015, all by vchuravy and all from the last two weeks. Those tasks changed fr
 to "test the open PR on oneAPI". E4 (barrier) has no PR and stays ours. New working order:
 E4 → E6 → test #3954 (E5) → test the preallocated-tape stack on oneAPI (J5).
 
+E4 is implemented locally and fixes `@localmem` reverse on oneAPI (section "E4: barrier
+mirroring"); PoCL remains wrong for another reason (I10). Next: E6.
+
 Upstream PRs for Enzyme and Enzyme.jl go on branches in the upstream repositories, not a
 fork (user, 2026-12-14; `gh` reports push access to both).
 
@@ -370,6 +373,35 @@ Consequence for the PR stack: E1 (target recognition) and E3 (zeroing) have no o
 effect on any probe today; E4 (mirror the SPIR-V barrier) is the first Enzyme change with a
 user-visible fix, and E5/J2 (math built-ins) fixes the most common failure.
 
+## E4: barrier mirroring (2026-12-15, local, uncommitted in `wt/Enzyme-spirv`)
+
+Change (subagent; diff read by the main session only for `CallDerivatives.cpp`): helpers
+`isSPIRVBarrierName` and `isGPUBarrierCall` in `Utils.{h,cpp}`; the calls
+`_Z22__spirv_ControlBarrierjjj`, `_Z7barrierj`, `_Z18work_group_barrierj`,
+`_Z18work_group_barrierj12memory_scope` are treated like the NVVM/AMD barrier intrinsics at
+the sites in `Utils.h`, `Utils.cpp`, `EnzymeLogic.cpp`, `GradientUtils.cpp`,
+`ActivityAnalysis.cpp`, `DifferentialUseAnalysis.cpp`, and mirrored in the reverse pass in
+`handleKnownCallDerivatives` (`CallDerivatives.cpp`). Test `ReverseMode/spirv-barrier.ll`
+(combined and split mode). Saved with the WIP patch as `patches/enzyme-spirv-wip+e4.patch`.
+
+Lit, LLVM 15 and 16: the new test fails on upstream and passes with the fix; the three CI
+targets give the baseline's failure list (three `gcpres*`), enzyme-bench 1301 pass.
+`nvvm-barrier-args.ll` runs only on LLVM > 20, so the refactored NVVM path was not exercised.
+
+Device, Julia 1.13.4, Enzyme.jl `652d8bc6`, oneAPI.jl `a30c180` (`wt/oneAPI.jl`), `localmem`
+Reverse, 50 launches in one process (`probes/ka_repeat.jl`), wrong / total:
+
+| Build | oneAPI Float32 | oneAPI Float64 | PoCL Float32 |
+|---|---|---|---|
+| upstream `95d7c9196` (`base`) | 13 / 50 | 3 / 50 | 50 / 50 |
+| WIP patch + barrier fix (`e4`) | **0 / 50** | **0 / 50** | 50 / 50 |
+
+The barrier fix removes the wrong result on the Intel GPU. On PoCL the result is wrong in
+every run with both builds, with a constant, too large value (`ISSUE.md` I10); that is a
+different defect, probably the missing shadow zeroing (I1), and is E6. Not done yet: the
+other probes against this build, the IR check that the barrier sits between shadow write and
+read, Julia 1.10. Logs `/tmp/mschanen/enzyme-oneapi/logs/probes-{e4,base}/repeat-*.log`.
+
 ## Baselines (filled in by Phase B)
 
 | Task | Result |
@@ -382,6 +414,7 @@ user-visible fix, and E5/J2 (math built-ins) fixes the most common failure.
 
 ## Log
 
+- 2026-12-15: E4.1–E4.3 done (subagent), E4.4 on oneAPI: 0/100 wrong with the barrier fix vs 16/100 upstream. PoCL still wrong 50/50 (I10).
 - 2026-12-15: searched upstream for overlapping PRs: Enzyme#3954 (= E5), Enzyme#4154 / Enzyme.jl#4255 / KA#1015 (= J5), Enzyme#3819 (touches E3's code), KA#1012 (confirms I2). No PR for the barrier (E4).
 - 2026-12-15: created `ISSUE.md` (I1–I9); `TASK.md`: E4 split into E4.1–E4.4, new E6 and J5, checks of E1/E3 and scope of J1 adjusted to the findings.
 - 2026-12-14: root causes from IR: no barrier in the reverse kernel on SPIR-V (`localmem`); unmapped `malloc` (`dynloop`).

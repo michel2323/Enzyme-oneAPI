@@ -15,7 +15,7 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 | # | Issue | Status | Confidence | Task |
 |---|---|---|---|---|
 | I1 | Shadow of work-group memory is not zeroed in split mode | open | read | E6 |
-| I2 | SPIR-V barrier is not mirrored in the reverse kernel | confirmed | observed | E4 (no upstream PR) |
+| I2 | SPIR-V barrier is not mirrored in the reverse kernel | fixed locally (oneAPI), not upstream | observed | E4 (no upstream PR) |
 | I3 | Enzyme's cache `malloc` has no SPIR-V counterpart | confirmed | observed | J5 (upstream: Enzyme#4154, Enzyme.jl#4255, KA#1015) |
 | I4 | No derivative for OpenCL math built-ins | confirmed | observed | E5 (upstream: Enzyme#3954) |
 | I5 | A missing derivative on the device shows up as an internal compiler error | open | observed | J1 (upstream: Enzyme.jl#3405) |
@@ -23,6 +23,7 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 | I7 | The SPIR-V patch (E1, E3) changes no probe result | open | observed | E0, E1, E3 |
 | I8 | Three `gcpres*` lit tests fail on pristine Enzyme with `LLVM_full_jll` | open | observed | none |
 | I9 | Enzyme.jl `advanced` segfaults on Julia 1.13 on pristine `main` | open | observed | none |
+| I10 | `@localmem` reverse is deterministically wrong on PoCL, with and without the barrier fix | open | observed | E6 |
 
 ---
 
@@ -65,7 +66,9 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 - **Upstream:** KA#1012 (open) lists "`@localmem`, reverse: wrong adjoint" on PoCL as a new,
   silent, unexplained failure. No PR in any state touches barrier mirroring for SPIR-V
   (searched 2026-12-15).
-- **Fix:** E4.
+- **Fix:** E4. 2026-12-15, local build with the fix, 50 reverse launches per type in one
+  process on the Max 1100: 0/50 wrong (Float32), 0/50 (Float64); upstream build, same test:
+  13/50 and 3/50. PoCL is not fixed by it (I10).
 
 ## I3. Enzyme's cache `malloc` has no SPIR-V counterpart
 
@@ -137,3 +140,15 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
   `bc1_loss_function`) segfaults; reproduced standalone. Julia 1.10 is green.
 - **Open:** not compared with upstream CI (its run for that commit was pending) and not
   reported. Unrelated to SPIR-V.
+
+## I10. `@localmem` reverse is deterministically wrong on PoCL, with and without the barrier fix
+
+- **Found:** 2026-12-15, E4.4 (`probes/ka_repeat.jl`, 50 launches in one process, Float32, `CPU()`).
+- **What:** 50 of 50 wrong on the upstream build and 50 of 50 with the barrier fix. The value at
+  index 1 is the same in every run of a build (2.128 upstream, 2.875 with the fix, expected
+  1.305), so this is not the race of I2: the result is too large, not missing a term.
+- **Guess:** I1. PoCL may reuse one block of work-group memory for successive work-groups, so a
+  shadow that is never zeroed carries the previous work-group's adjoints over. Not checked.
+  KA#1012 reports the same cell as "wrong adjoint" on PoCL.
+- **To settle:** E6.1 / E6.2; a single work-group launch (`ndrange == workgroupsize`) on PoCL
+  should pass if the guess is right.
