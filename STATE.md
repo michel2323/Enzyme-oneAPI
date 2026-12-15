@@ -414,6 +414,7 @@ read, Julia 1.10. Logs `/tmp/mschanen/enzyme-oneapi/logs/probes-{e4,base}/repeat
 
 ## Log
 
+- 2026-12-15: user decisions: open an Enzyme PR for the barrier fix; report the zeroing issue only together with a fix and PR; add `oneAPIBackend` support to the preallocated-tape rule. Barrier change isolated onto upstream `aeded78cf` (`wt/Enzyme-barrier`, `patches/enzyme-spirv-barrier.patch`); verification running.
 - 2026-12-15: E4.1–E4.3 done (subagent), E4.4 on oneAPI: 0/100 wrong with the barrier fix vs 16/100 upstream. PoCL still wrong 50/50 (I10).
 - 2026-12-15: searched upstream for overlapping PRs: Enzyme#3954 (= E5), Enzyme#4154 / Enzyme.jl#4255 / KA#1015 (= J5), Enzyme#3819 (touches E3's code), KA#1012 (confirms I2). No PR for the barrier (E4).
 - 2026-12-15: created `ISSUE.md` (I1–I9); `TASK.md`: E4 split into E4.1–E4.4, new E6 and J5, checks of E1/E3 and scope of J1 adjusted to the findings.

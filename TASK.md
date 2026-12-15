@@ -167,8 +167,17 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
 - Fixes: I2 (`@localmem` + `@synchronize` gives a wrong reverse result, intermittently).
 - Upstream PR check, 2026-12-15: none in any state. KA#1012 records the same failure on PoCL.
 - Work in `wt/Enzyme-spirv` (upstream `95d7c9196` + WIP patch), as a local commit on top.
-- Note: the change matches barriers by function name and does not need `isSPIRVArch`, so the
-  PR could be based on `main` and go up before P1–P3. Decide at E0.
+- Decided 2026-12-15 (user): open a PR for this on EnzymeAD/Enzyme. It goes first, based on
+  `main`, without the WIP patch: worktree `wt/Enzyme-barrier`, local branch `spirv-barrier`
+  on upstream `aeded78cf`, change saved as `patches/enzyme-spirv-barrier.patch` (applies
+  cleanly without P1–P3).
+
+#### E4.5 Standalone branch and PR
+- Do: lit on LLVM 15/16 and the device repeats for `wt/Enzyme-barrier`; clang-format; commit
+  as the user without Claude attribution; say what will be pushed; push the branch to
+  EnzymeAD/Enzyme (not a fork) and open the PR after the user's confirmation.
+- Check: PR open, its CI compared with `main`'s.
+- [ ]
 
 #### E4.1 Lit reproducer
 - Do: `enzyme/test/Enzyme/ReverseMode/spirv-barrier.ll`, modelled on `nvvm-barrier-args.ll`:
@@ -207,6 +216,8 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
 - [ ] E4 (all subtasks)
 
 ### E6. Shadow of work-group memory in split mode (investigation, I1)
+- Decided 2026-12-15 (user): nothing about this goes upstream until there is a fix and an
+  opened PR.
 - Agent `enzyme-cpp` · Depends: E4 · Size S–M
 - Why: Enzyme zeroes the shadow of work-group memory only in `ReverseModeCombined`;
   KernelAbstractions uses split mode, so the reverse kernel may accumulate into stale memory.
@@ -340,7 +351,8 @@ Every J task ends with `git runic main` and the B2 recipe restricted to the touc
 ### J5. Loop caches without device allocation (I3; upstream: Enzyme#4154, Enzyme.jl#4255, KA#1015)
 - Agent `enzyme-jl` · Depends: B6 · Size M
 - Not ours to implement: the open stack replaces `malloc` with a preallocated tape. KA#1015
-  enables it for `POCLBackend` only. This task tests the stack on oneAPI. The earlier idea
+  enables it for `POCLBackend` only (`preallocated_tape(::Backend) = false`, with a method for
+  `POCLBackend`). Decided 2026-12-15 (user): we add `oneAPIBackend` support. The earlier idea
   (map `malloc` to the device allocator, then O3/O4) is on hold.
 
 #### J5.1 Run the upstream stack on PoCL
