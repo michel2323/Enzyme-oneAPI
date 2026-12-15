@@ -10,6 +10,14 @@ using Test, KernelAbstractions, Enzyme, oneAPI
 
 const N = 256
 
+# PREALLOC_ONEAPI=1 enables the preallocated tape for oneAPIBackend from here (see
+# ka_prealloc_suite.jl).
+if get(ENV, "PREALLOC_ONEAPI", "0") == "1"
+    let ext = Base.get_extension(KernelAbstractions, :EnzymeExt)
+        @eval ext preallocated_tape(::$oneAPIBackend) = isdefined(EnzymeCore, :set_preallocated_tape)
+    end
+end
+
 @kernel function dynloop_arg_k!(A, n)
     I = @index(Global, Linear)
     @inbounds begin
@@ -56,6 +64,8 @@ function main(args)
     backend, ArrayT = args[2] == "cpu" ? (CPU(), Array) : args[2] == "gpu" ? (oneAPIBackend(), oneArray) :
         error("target $(args[2])")
     ns = length(args) >= 3 ? parse.(Int, args[3:end]) : [0, 1, 17]
+    # DUMP_IR=1 prints the IR that Enzyme sees and produces (see ka_dump_ir.jl)
+    get(ENV, "DUMP_IR", "0") == "1" && Enzyme.API.printall!(true)
     @info "dynloop_arg" T backend ns VERSION Enzyme = pkgversion(Enzyme) KernelAbstractions = pkgversion(KernelAbstractions) oneAPI = pkgversion(oneAPI)
     results = Bool[]
     for n in ns

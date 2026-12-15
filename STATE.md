@@ -76,6 +76,39 @@ written; nothing goes upstream about it before a fix and PR exist).
 Upstream PRs for Enzyme and Enzyme.jl go on branches in the upstream repositories, not a
 fork (user, 2026-12-14; `gh` reports push access to both).
 
+### J5 (2026-12-15): preallocated-tape stack passes on PoCL, reads zeros on oneAPI
+
+Stack, all local, nothing pushed: Enzyme#4154 head `25838159` (`wt/Enzyme-4154`),
+Enzyme.jl#4255 head `7145a560` (`wt/Enzyme.jl-4255`, Enzyme 0.13.222, EnzymeCore 0.8.29),
+KA#1015 head `bbc65c4a` (`wt/KA-1015`, KA 0.10.9, includes #1012), oneAPI.jl `main` `edd7aaf`
+(`wt/oneAPI-prealloc`, branch `enzyme/prealloc`, oneAPI 2.11.0). Julia 1.13.4, libEnzyme built
+for LLVM 20 with `scripts/prealloc-setup.sh` (depot `enzyme-oneapi-local-prealloc`, env
+`envs/prealloc`). Runs with `scripts/prealloc-run.sh`; logs in `logs/prealloc/`.
+
+| Run | Float32 | Float64 |
+|---|---|---|
+| PoCL: `enzyme_preallocated_tape_testsuite(CPU, Array)` | 5/5 | 5/5 (with the suite: 28/28) |
+| PoCL: `probes/ka_dynloop_arg.jl` (n = 0, 1, 17) | pass | not run |
+| oneAPI, trait as in the PR (false): prealloc testsuite | 0/5: 4× `malloc`, `while` test gets the `malloc` error | not run |
+| oneAPI, trait enabled: prealloc testsuite | 3/5: N = 0, 1 and `while` error pass; N = 7, 100 wrong | same |
+| oneAPI, trait enabled: `enzyme_testsuite(oneAPIBackend, oneArray, true, T)` | 23/23 | 23/23 (also 23/23 with trait off) |
+| oneAPI, trait enabled: `ka_dynloop_arg.jl` | n = 0 ok; n = 1, 17: dA = 0 | same |
+| oneAPI, trait enabled: `ka_probes_prealloc.jl dynloop Reverse` | `EnzymePreallocatedTapeError` (size depends on a load of `n[I]`), as designed | same |
+| oneAPI, trait off: `ka_probes.jl dynloop Reverse` | `malloc` | not run |
+
+The trait was enabled from the probe scripts (`PREALLOC_ONEAPI=1`, a method added to
+`KernelAbstractions.EnzymeExt.preallocated_tape` via `Base.get_extension`); no package changed.
+
+Root cause of the wrong values (IR from `DUMP_IR=1`): the buffer is `ptr %tapebuffer` in
+address space 0 (Enzyme#4154 `FunctionUtils.cpp`, `getInt8PtrTy`), and the caches carved out
+of it, the tape pointer returned by the augmented forward pass and the reverse pass's loads
+are all `ptr` (AS 0). On SPIR-V AS 0 is Function (private) memory, so the forward kernel's
+cache stores and the reverse kernel's loads go to per-work-item private memory; the reverse
+pass reads zeros (the results match the adjoint with every cached `s_k = 0` exactly). On
+PoCL every address space is host memory, so it works there; KA#1015 states this limit.
+Enabling the trait is not enough: the fix needs Enzyme to put the buffer and caches in a
+global/generic address space on SPIR-V (see `ISSUE.md` I3).
+
 ### K1 (2026-12-14): KA#986 step passes locally; the author rebased the PR themself
 
 `wt/KernelAbstractions.jl`, branch `enzyme-ci-oneapi` @ `a35efd48`: KA `main` (`18e02d2f`) plus

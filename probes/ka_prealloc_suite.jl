@@ -12,6 +12,11 @@ backend, ArrayT = where == "cpu" ? (CPU, Array) : where == "gpu" ? (oneAPIBacken
     error("target $where")
 @info "Versions" VERSION Enzyme = pkgversion(Enzyme) KernelAbstractions = pkgversion(KernelAbstractions) oneAPI = pkgversion(oneAPI) has_prealloc = isdefined(Enzyme.EnzymeCore, :set_preallocated_tape)
 ext = Base.get_extension(KernelAbstractions, :EnzymeExt)
+# PREALLOC_ONEAPI=1 enables the preallocated tape for oneAPIBackend from here, to try it
+# without changing a package.
+if get(ENV, "PREALLOC_ONEAPI", "0") == "1"
+    @eval ext preallocated_tape(::$oneAPIBackend) = isdefined(EnzymeCore, :set_preallocated_tape)
+end
 @info "preallocated_tape(backend())" ext.preallocated_tape(backend())
 include(joinpath(pkgdir(KernelAbstractions), "test", "extensions", "enzyme.jl"))
 @testset "$which $Tname $where" begin

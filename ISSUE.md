@@ -102,6 +102,17 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 - **Fix:** not ours to write. J5 tests that stack on oneAPI and enables the KA rule for
   `oneAPIBackend`. The mapping of `malloc` to a device allocator and O3/O4 are on hold.
 - **Open:** how AMDGPU resolves the same `malloc` (to be read in X1).
+- **J5 result (2026-12-15, observed):** with the stack and the KA rule enabled for
+  `oneAPIBackend`, kernels compile and run but loop caches read back as zero (`STATE.md`, J5).
+  The tape buffer and every cache pointer are AS 0, which is private memory on SPIR-V.
+  Needed upstream, in order: Enzyme#4154 gives the buffer parameter, the
+  `__enzyme_tape_alloc` placeholder and the cache pointer types the target's global or generic
+  address space (e.g. `DataLayout::getDefaultGlobalsAddressSpace()`, which is 1 for
+  GPUCompiler's SPIR-V layout `...-G1`, or 4 = generic); Enzyme.jl#4255 takes the pointer type
+  of `TapeBuffer` and of the thunk's last `ccall` argument (`compiler.jl`, `LLVMPtr{UInt8, 0}`)
+  from the derivative instead of fixing AS 0; KA#1015 passes the device array's own pointer
+  (AS 1 for `oneArray`) instead of `reinterpret(LLVMPtr{UInt8, 0}, addr)`, and makes the
+  backend trait extendable (it is internal to `EnzymeExt` today).
 
 ## I4. No derivative for OpenCL math built-ins
 

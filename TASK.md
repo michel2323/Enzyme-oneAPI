@@ -360,7 +360,7 @@ Every J task ends with `git runic main` and the B2 recipe restricted to the touc
 - Do: worktrees of the three PR heads; libEnzyme from #4154 with `deps/build_local.jl`;
   KA#1015's own tests on `CPU()`.
 - Check: its loop cells pass locally as the PR claims; versions and SHAs in `STATE.md`.
-- [ ]
+- [x] 2026-12-15: 5/5 Float32 and Float64 on PoCL, Julia 1.13 (`STATE.md`, J5).
 
 #### J5.2 Same on oneAPI
 - Do: find what restricts KA#1015's rule to `POCLBackend` and what `oneAPIBackend` would
@@ -368,7 +368,8 @@ Every J task ends with `git runic main` and the B2 recipe restricted to the touc
   `dynloop` variant whose trip count comes from an argument, and with the original probe.
 - Check: result per variant in `STATE.md`; a list of what a PR against KA or oneAPI.jl would
   contain. Nothing pushed.
-- [ ]
+- [ ] 2026-12-15: blocked. With the trait enabled the caches live in AS 0 (private on SPIR-V)
+  and read back as zero; needs Enzyme#4154 / Enzyme.jl#4255 / KA#1015 changes (`ISSUE.md` I3).
 
 - [ ] J5 (all subtasks)
 
