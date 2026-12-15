@@ -175,7 +175,8 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
 #### E4.5 Standalone branch and PR
 - Do: lit on LLVM 15/16 and the device repeats for `wt/Enzyme-barrier`; clang-format; commit
   as the user without Claude attribution; say what will be pushed; push the branch to
-  EnzymeAD/Enzyme (not a fork) and open the PR after the user's confirmation.
+  EnzymeAD/Enzyme (not a fork) and open it as a **draft** PR, description without a Claude
+  signature, after the user's confirmation.
 - Check: PR open, its CI compared with `main`'s.
 - [ ]
 

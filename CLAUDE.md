@@ -77,6 +77,7 @@ Enzyme lit tests, a single test, and the other CI reproductions are in `PLAN.md`
 
 - Subagents for plan tasks: `Agent(model: "opus", effort: "medium")`.
 - Before implementing anything, search the upstream repositories for an open PR or issue that already covers it (`gh pr list --search`, all of Enzyme, Enzyme.jl, KernelAbstractions.jl, GPUCompiler.jl, oneAPI.jl, OpenCL.jl) and record the result in `STATE.md`. This area moves daily.
+- Upstream PRs: draft, branch on the upstream repository (no fork), no Claude signature in the description and no Claude attribution in the commits.
 - When an open upstream PR already covers a change, rebase and push to it rather than opening a new one. Run the tests first, say what will be pushed, and get confirmation before any push, comment or CI re-run on upstream repositories.
 - `git` over SSH depends on a forwarded agent that may be dead in long sessions. `gh` stays authenticated; HTTPS with `-c credential.helper='!gh auth git-credential'` works without changing git config.
 - CI for oneAPI.jl: Buildkite (public logs, `--quickfail`, 2 h job timeout that reports as "exit status -1") and an ALCF GitLab pipeline on Aurora reported as the `ALCF / LTS stack (Aurora)` status. Both have been flaky or red on `main` for reasons unrelated to this work; compare a PR's failure against `main` before attributing it to the PR.
