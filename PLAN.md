@@ -156,7 +156,7 @@ the merge order. Branch names are proposals.
 | P2 | Enzyme | `spirv/2-builtins` ← P1 | `__spirv_BuiltIn*` variables and work-item functions inactive and integer-typed; TypeAnalysis and ActivityAnalysis tests | E2 | P1 |
 | P3 | Enzyme | `spirv/3-sharedmem` ← P2 | Shadow zeroing of work-group memory via `LocalInvocationId` and `__spirv_ControlBarrier`; `spirv_sharedmem.ll` | E3 | P2 |
 | P4 | Enzyme | `spirv/4-barriers` ← P3 | Barrier calls in kernels recognised and mirrored in reverse; `spirv-barrier.ll`. Fixes the wrong `@localmem` reverse result (`ISSUE.md` I2); could be based on `main` and go first, decide at E0 | E4, E6 | P3 |
-| P5 | Enzyme | `spirv/5-opencl-math` ← P4 | OpenCL-mangled math built-ins (`_Z3sinf`, …) mapped to derivatives; fixes Enzyme.jl#4132 | E5 | P1 |
+| P5 | Enzyme | **EnzymeAD/Enzyme#3954** (open upstream, `vc/opencl-math` ← `main`); was `spirv/5-opencl-math` ← P4 | OpenCL-mangled math built-ins (`_Z3sinf`, …) mapped to derivatives; fixes Enzyme.jl#4132 | E5 | P1 |
 | P6 | oneAPI.jl | `vc/enzyme` rebased, or `enzyme/1-ka` ← `main` | #771: `compiler_job_from_backend`, `synchronize` inactive, SPIRVIntrinsics 1.6.2. **Merged 2026-12-14** (`ce771f8`) | O1 | — |
 | P7 | KernelAbstractions | #986 (exists) | Buildkite job running the Enzyme suite on oneAPI | K1 | P6 |
 | P8 | Enzyme.jl | `spirv/1-device-errors` ← `main` | Device error path keyed on the target, throw-site protocol, address-space-safe pointer coercion; fixes #4154, supersedes parts 2–3 of #3405 | J1 | — |

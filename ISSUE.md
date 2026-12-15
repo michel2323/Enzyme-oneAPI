@@ -15,10 +15,10 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 | # | Issue | Status | Confidence | Task |
 |---|---|---|---|---|
 | I1 | Shadow of work-group memory is not zeroed in split mode | open | read | E6 |
-| I2 | SPIR-V barrier is not mirrored in the reverse kernel | confirmed | observed | E4 |
-| I3 | Enzyme's cache `malloc` has no SPIR-V counterpart | confirmed | observed | J5, O3, O4 |
-| I4 | No derivative for OpenCL math built-ins | confirmed | observed | E5, J2 |
-| I5 | A missing derivative on the device shows up as an internal compiler error | open | observed | J1 |
+| I2 | SPIR-V barrier is not mirrored in the reverse kernel | confirmed | observed | E4 (no upstream PR) |
+| I3 | Enzyme's cache `malloc` has no SPIR-V counterpart | confirmed | observed | J5 (upstream: Enzyme#4154, Enzyme.jl#4255, KA#1015) |
+| I4 | No derivative for OpenCL math built-ins | confirmed | observed | E5 (upstream: Enzyme#3954) |
+| I5 | A missing derivative on the device shows up as an internal compiler error | open | observed | J1 (upstream: Enzyme.jl#3405) |
 | I6 | Host `autodiff` over an `@oneapi` launch has no rules | confirmed | observed | O2 |
 | I7 | The SPIR-V patch (E1, E3) changes no probe result | open | observed | E0, E1, E3 |
 | I8 | Three `gcpres*` lit tests fail on pristine Enzyme with `LLVM_full_jll` | open | observed | none |
@@ -48,6 +48,8 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
   whether it is a general Enzyme issue.
 - **Where a fix would go:** Enzyme (zero the shadow at the start of the reverse kernel in
   split mode, followed by a barrier), or KA's Enzyme extension. Undecided.
+- **Upstream:** Enzyme#3819 (open) rewrites the combined-mode zeroing for NVPTX and AMDGCN; it
+  does not mention split mode. Any fix here has to be written against that PR's code.
 
 ## I2. SPIR-V barrier is not mirrored in the reverse kernel
 
@@ -60,6 +62,9 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 - **Effect:** `@localmem` + `@synchronize` kernels return a wrong reverse-mode derivative,
   intermittently (wrong in 5 of 8 Float32 runs and 1 of 8 Float64 runs across the patched and
   upstream builds). Same on PoCL (`CPU()` in KA 0.10).
+- **Upstream:** KA#1012 (open) lists "`@localmem`, reverse: wrong adjoint" on PoCL as a new,
+  silent, unexplained failure. No PR in any state touches barrier mirroring for SPIR-V
+  (searched 2026-12-15).
 - **Fix:** E4.
 
 ## I3. Enzyme's cache `malloc` has no SPIR-V counterpart
@@ -70,9 +75,13 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
   intrinsic for PTX only; for SPIR-V nothing resolves it and the kernel is rejected
   ("unsupported call to the Julia runtime (call to malloc)"). Enzyme.jl maps only
   `gpu_malloc` → `malloc` before Enzyme runs (`src/compiler/validation.jl:1053`), not back.
-- **Fix:** Julia side: map `malloc`/`free` to the back end's allocator after Enzyme (J5), then
-  see how far oneAPI.jl's 1 KiB per-work-item arena goes (O3, O4). The C++ patch does not help;
-  no `realloc` appears in this kernel.
+- **Upstream (2026-12-15):** being solved differently, without device allocation: Enzyme#4154
+  (preallocated tape), Enzyme.jl#4255 (`set_preallocated_tape`), KA#1015 (uses it for
+  `POCLBackend`). The device-heap approach (KA#991) was closed in its favour. A trip count
+  taken from array contents, as in the `dynloop` probe, is reported as
+  `EnzymePreallocatedTapeError` there, by design.
+- **Fix:** not ours to write. J5 tests that stack on oneAPI and enables the KA rule for
+  `oneAPIBackend`. The mapping of `malloc` to a device allocator and O3/O4 are on hold.
 - **Open:** how AMDGPU resolves the same `malloc` (to be read in X1).
 
 ## I4. No derivative for OpenCL math built-ins
@@ -81,7 +90,8 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 - **What:** `sin`, `cos`, `exp`, `sqrt`, `log`, and `^` with a float exponent fail to compile
   in forward and reverse mode, each on its own. SPIRVIntrinsics lowers them to Itanium-mangled
   OpenCL built-ins (`_Z3sinf`, …) that Enzyme has no derivative for. `x^3` passes. Same on PoCL.
-- **Fix:** E5 or J2, depending on where the PTX/GCN precedent takes effect.
+- **Upstream:** Enzyme#3954 (open, in review) adds exactly these names in `PreserveNVVM.cpp`.
+- **Fix:** not ours to write. E5 tests #3954 against the `math` probe on oneAPI.
 
 ## I5. A missing derivative on the device shows up as an internal compiler error
 

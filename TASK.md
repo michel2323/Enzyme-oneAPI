@@ -28,8 +28,13 @@ R0 gates every push;  R1..R13 one per PR, after its tasks
 
 Parallel lanes once Phase B is done: {E0…E5}, {O1, J1}, then {O2, J2}.
 
-Order after the root-cause analysis of 2026-12-14: **E4 → E6 → J5 → E5/J2**, because E4 is the
-first change with a visible effect (I7). E0–E3 are packaging and review of code that exists.
+Order (2026-12-15): **E4 → E6 → E5 → J5**. E4 is the only one of these without an open upstream
+PR and the first change with a visible effect (I7). E5 and J5 test open upstream PRs on oneAPI
+instead of implementing (`STATE.md`, "Open upstream PRs that overlap the plan"). E0–E3 are
+packaging and review of code that exists.
+
+Before starting any task that writes code: search upstream for an open PR covering it and
+record the result in `STATE.md`.
 
 ---
 
@@ -160,6 +165,7 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
 ### E4. Barriers inside kernels (P4)
 - Agent `enzyme-cpp` · Depends: B4, B6 (for the PR: E3, or `main` directly, see note) · Size M
 - Fixes: I2 (`@localmem` + `@synchronize` gives a wrong reverse result, intermittently).
+- Upstream PR check, 2026-12-15: none in any state. KA#1012 records the same failure on PoCL.
 - Work in `wt/Enzyme-spirv` (upstream `95d7c9196` + WIP patch), as a local commit on top.
 - Note: the change matches barriers by function name and does not need `isSPIRVArch`, so the
   PR could be based on `main` and go up before P1–P3. Decide at E0.
@@ -236,16 +242,15 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
 
 - [ ] E6 (all subtasks)
 
-### E5. OpenCL math built-ins (P5)
-- Agent `enzyme-cpp` · Depends: E1 (stacked on E4) · Size M
-- Do: first determine where the PTX/GCN precedent takes effect in the Julia pipeline:
-  `PreserveNVVM.cpp`'s `Implements` table or Enzyme.jl's `mark_gpu_intrinsics!`
-  (`src/llvm/attributes.jl:1071`), and whether Enzyme.jl runs the PreserveNVVM pass on device
-  modules. Implement in C++ if that reaches Julia (it also serves PoCL and OpenCL.jl); otherwise
-  hand the list to J2. Names: Itanium-mangled OpenCL built-ins as SPIRVIntrinsics emits them
-  (`_Z3sinf`, `_Z3sind`, `_Z3powff`, …), one-, two- and three-argument forms.
-- Check: lit test for `_Z3sinf` and `_Z3powdd` passes. The MWE of Enzyme.jl#4132 (KA `CPU()`
-  on PoCL, `sqrt`) returns `[0.5, 0.25, 0.16666667]`. B6 probe `math` passes on oneAPI.
+### E5. OpenCL math built-ins (P5 = EnzymeAD/Enzyme#3954, open upstream)
+- Agent `enzyme-cpp` · Depends: B6 · Size S
+- Not ours to implement: #3954 (vchuravy, `vc/opencl-math`) adds the Itanium-mangled OpenCL
+  built-ins to `PreserveNVVM.cpp`. This task tests it on oneAPI.
+- Do: worktree `wt/Enzyme-3954` at the PR head; `scripts/probes-local-enzyme.sh 3954 …` with
+  probes `math` and `tape` (Julia 1.13). Note which ops still fail, if any, and whether
+  Enzyme.jl needs a change for the names to take effect (`mark_gpu_intrinsics!`).
+- Check: `STATE.md` has the `math` and `tape` cells with #3954 for Forward/Reverse ×
+  Float32/Float64. Reporting the result on the PR needs the user's go-ahead.
 - [ ]
 
 ---
@@ -277,8 +282,9 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
 - [ ]
 
 ### O3. Does the device heap limit reverse mode?
-- Agent `oneapi` · Depends: J5 · Size S (investigation)
-- Do: with J5's mapping, run B6 probe `dynloop` with growing trip counts; inspect
+- Agent `oneapi` · Depends: J5 · Size S (investigation) · **on hold**: upstream moved to a
+  preallocated tape (J5); needed only if that does not cover oneAPI
+- Do: with a `malloc` mapping, run B6 probe `dynloop` with growing trip counts; inspect
   `@device_code_llvm` for `malloc` calls and their sizes; find the trip count at which the
   1 KiB arena (`src/device/runtime.jl:39`) is exhausted and what the user sees then.
 - Check: `STATE.md` records the largest working tape size, the failure mode beyond it, and a
@@ -331,22 +337,24 @@ Every J task ends with `git runic main` and the B2 recipe restricted to the touc
   is left to do, mark `[-]` and drop P9.
 - [ ]
 
-### J5. Map Enzyme's cache allocation to the device allocator (I3; goes into P9)
-- Agent `enzyme-jl` · Depends: B6 · Size M · independent of the E stack
+### J5. Loop caches without device allocation (I3; upstream: Enzyme#4154, Enzyme.jl#4255, KA#1015)
+- Agent `enzyme-jl` · Depends: B6 · Size M
+- Not ours to implement: the open stack replaces `malloc` with a preallocated tape. KA#1015
+  enables it for `POCLBackend` only. This task tests the stack on oneAPI. The earlier idea
+  (map `malloc` to the device allocator, then O3/O4) is on hold.
 
-#### J5.1 How do the other back ends do it
-- Do: read how `malloc`/`free` emitted by Enzyme are resolved for CUDA (`ptx_intrinsics` in
-  GPUCompiler) and AMDGPU (GCN runtime, `mark_gpu_intrinsics!`, `process_module`); run the
-  `dynloop` probe on PoCL to have a GPU-free reproducer.
-- Check: `ISSUE.md` I3 names the mechanism per back end and the place for the SPIR-V case.
+#### J5.1 Run the upstream stack on PoCL
+- Do: worktrees of the three PR heads; libEnzyme from #4154 with `deps/build_local.jl`;
+  KA#1015's own tests on `CPU()`.
+- Check: its loop cells pass locally as the PR claims; versions and SHAs in `STATE.md`.
 - [ ]
 
-#### J5.2 Mapping for SPIR-V
-- Do: after Enzyme runs, rewrite `malloc` to the back end's `gpu_malloc` runtime function and
-  `free` to a no-op or the runtime's free, for `SPIRVCompilerTarget` jobs (or for every
-  non-native target that has no `malloc` intrinsic). Test in `test/` that runs on PoCL.
-- Check: probe `dynloop` Reverse compiles and passes on oneAPI and PoCL for a trip count that
-  fits the 1 KiB arena; no other probe cell changes. Larger tapes are O3/O4.
+#### J5.2 Same on oneAPI
+- Do: find what restricts KA#1015's rule to `POCLBackend` and what `oneAPIBackend` would
+  need (tape buffer as a `oneArray`, size functions on the host). Try it locally with a
+  `dynloop` variant whose trip count comes from an argument, and with the original probe.
+- Check: result per variant in `STATE.md`; a list of what a PR against KA or oneAPI.jl would
+  contain. Nothing pushed.
 - [ ]
 
 - [ ] J5 (all subtasks)

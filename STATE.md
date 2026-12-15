@@ -60,6 +60,12 @@ device allocator (J2/O4). Next: implement E4 in `wt/Enzyme-spirv` with a lit tes
 zeroing). `TASK.md` got subtasks for E4, and the new tasks E6 (I1) and J5 (`malloc` mapping, I3).
 Working order: E4 → E6 → J5 → E5/J2.
 
+2026-12-15, after searching upstream PRs (table "Open upstream PRs that overlap the plan"):
+E5 is covered by Enzyme#3954 and the `malloc` problem by Enzyme#4154 + Enzyme.jl#4255 +
+KA#1015, all by vchuravy and all from the last two weeks. Those tasks changed from "implement"
+to "test the open PR on oneAPI". E4 (barrier) has no PR and stays ours. New working order:
+E4 → E6 → test #3954 (E5) → test the preallocated-tape stack on oneAPI (J5).
+
 Upstream PRs for Enzyme and Enzyme.jl go on branches in the upstream repositories, not a
 fork (user, 2026-12-14; `gh` reports push access to both).
 
@@ -177,7 +183,28 @@ On the GPU (2026-12-14): a libEnzyme with the patch passes KA's suite and change
 | EnzymeAD/Enzyme.jl#4154 "GPU error paths call GPUCompiler's legacy reporting functions" | open issue | J1. Affects every back end with throw sites, oneAPI included. |
 | EnzymeAD/Enzyme.jl#4132 "Autodiff fails for OpenCL maths built-ins" | open issue | E5 |
 | EnzymeAD/Enzyme.jl#3658, #4141, #3706 | open PRs touching GPU error reporting and deferred codegen | read before J1 |
-| EnzymeAD/Enzyme (C++) | no SPIR-V issue or PR found | E-stream is new work |
+| EnzymeAD/Enzyme (C++) | ~~no SPIR-V issue or PR found~~ superseded 2026-12-15, see the table below | |
+
+### Open upstream PRs that overlap the plan (searched 2026-12-15)
+
+Searched open PRs in EnzymeAD/Enzyme, EnzymeAD/Enzyme.jl, KernelAbstractions.jl, GPUCompiler.jl,
+oneAPI.jl, OpenCL.jl for spirv, barrier, opencl, malloc, sharedmem, oneapi, pocl, enzyme. Only
+titles, descriptions, file lists and check counts were read, not the diffs.
+
+| PR | State | Covers | Effect on the plan |
+|---|---|---|---|
+| EnzymeAD/Enzyme#3954 "Differentiate OpenCL (SPIR-V) math built-ins" (vchuravy, `vc/opencl-math`) | open, not a draft, mergeable, under review by wsmoses; 6 checks failing (LLVM 15/16 jobs, "Deterministic IR emission order") | Itanium-mangled OpenCL built-ins in `PreserveNVVM.cpp`, `sinh`/`cosh` patterns; float, double, half. Not: `tgamma`, `lgamma`, pointer/integer-argument built-ins, vector overloads | **= E5 / P5. Do not implement.** Test it against the `math` probe instead (E5 reworded) |
+| EnzymeAD/Enzyme#4154 "Add a preallocated tape for reverse mode" (vchuravy) | open, created 2026-12-15, CI pending | caches and split-mode tape taken from a caller-provided buffer, no `malloc`/`free`; `<fn>.tapesize` | **replaces J5's approach** (I3) |
+| EnzymeAD/Enzyme.jl#4255 "Add `set_preallocated_tape` for reverse mode" (vchuravy) | open draft, needs Enzyme_jll with #4154 | Julia side of #4154 | same |
+| JuliaGPU/KernelAbstractions.jl#1015 "EnzymeExt: preallocate the tape of kernels on the CPU back end" | open draft, stacked on #1012 | uses the above for `POCLBackend` only; data-dependent trip counts give `EnzymePreallocatedTapeError` | oneAPI would need the same rule enabled for `oneAPIBackend`; `dynloop` as written (trip count from array contents) stays unsupported by design |
+| JuliaGPU/KernelAbstractions.jl#1012 "Enzyme: add a feature matrix of tests for the CPU back end" | open, not a draft | 286 cells on PoCL, failing ones recorded as broken. Lists "`@localmem`, reverse: wrong adjoint" as a new, unexplained finding | independent confirmation of I2; overlaps the B6 probes. No fix for it anywhere |
+| JuliaGPU/KernelAbstractions.jl#1016 "Enzyme: test and benchmark kernels of community packages" | open draft | kernels from Oceananigans, Molly, Trixi, … | later test target |
+| EnzymeAD/Enzyme#3819 "[GPU] Zero shared memory shadow globals across multiple threads" (wsmoses) | open since 2026-11-12, 5 checks failing | rewrites the combined-mode zeroing in `EnzymeLogic.cpp` for NVPTX and AMDGCN | touches the same code as the WIP patch's E3 part (conflict likely); does not address split mode (I1) |
+| EnzymeAD/Enzyme#4142 "Pass heap-allocated reverse tapes by caller-owned pointer" (wsmoses) | open, conflicting | tape ownership | read before touching tape code |
+| EnzymeAD/Enzyme.jl#3405 "Report Enzyme errors on SPIR-V device targets" | open draft, updated 2026-12-15, now based on `main` | `emit_error` for `spir*`, `coerce_ptr!` | = most of J1 |
+
+**Nothing open or closed mirrors the SPIR-V barrier in the reverse pass** (searched all states
+for barrier, ControlBarrier, work_group_barrier, localmem, synchronize). E4 is new work.
 
 Registry versions: Enzyme 0.13.221, EnzymeCore 0.8.29, Enzyme_jll 0.0.312, GPUCompiler 2.26.0,
 KernelAbstractions 0.10.9, oneAPI 2.11.0, SPIRVIntrinsics 1.6.2, LLVM.jl 10.8.3, CUDA 6.6.0,
@@ -355,6 +382,7 @@ user-visible fix, and E5/J2 (math built-ins) fixes the most common failure.
 
 ## Log
 
+- 2026-12-15: searched upstream for overlapping PRs: Enzyme#3954 (= E5), Enzyme#4154 / Enzyme.jl#4255 / KA#1015 (= J5), Enzyme#3819 (touches E3's code), KA#1012 (confirms I2). No PR for the barrier (E4).
 - 2026-12-15: created `ISSUE.md` (I1–I9); `TASK.md`: E4 split into E4.1–E4.4, new E6 and J5, checks of E1/E3 and scope of J1 adjusted to the findings.
 - 2026-12-14: root causes from IR: no barrier in the reverse kernel on SPIR-V (`localmem`); unmapped `malloc` (`dynloop`).
 - 2026-12-14: probes against local libEnzyme (patched and upstream): the SPIR-V patch changes no probe result; `localmem` reverse is intermittent on both.
