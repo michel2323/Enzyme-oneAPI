@@ -476,6 +476,39 @@ different defect, probably the missing shadow zeroing (I1), and is E6. Not done 
 other probes against this build, the IR check that the barrier sits between shadow write and
 read, Julia 1.10. Logs `/tmp/mschanen/enzyme-oneapi/logs/probes-{e4,base}/repeat-*.log`.
 
+## E6.4: split-mode shadow zeroing (2026-12-15, local, not pushed)
+
+Commit `7597bafa6` on local branch `spirv-shadow-zero` (`wt/Enzyme-zeroing`), on top of the
+barrier commit `9853f35f2`, authored as the user, no attribution. No open upstream PR fixes
+split mode (#3819 is combined mode only).
+
+- The combined-mode zeroing block in `CreatePrimalAndGradient` also runs for
+  `ReverseModeGradient`, on NVPTX, AMDGCN and SPIR/SPIR-V (not Metal: the block is
+  `llvm_unreachable` there). Work-item (0,0,0) zeroes the reachable shadows, then a barrier.
+- SPIR-V needed more: `isGPUArch` excludes it, so the shadow was an `addrspace(3)` global with
+  a zero initializer that a device never applies, and combined mode did not zero either. New
+  `isSPIRVArch`, `hasGPUSharedMemory`, `createSPIRVLocalInvocationId`,
+  `createSPIRVWorkgroupBarrier`; `isGPUArch` unchanged (atomics are P1). PoCL in KA 0.10 is
+  SPIR-V (`spirv64`), so this is the path that fixes it. Overlaps P1 (`isSPIRVArch`) and P3.
+- Tests: new `sharedmem-split.ll` (NVPTX) and `spirv-sharedmem-split.ll`; both fail on the
+  barrier-only build. Lit 15 and 16: 120+1 xfail, 44, enzyme-bench 1314 pass / 10 xfail /
+  1 fail (`blas/trsm_r.ll`, as on upstream).
+
+| `localmem` Reverse, 50 launches, wrong | Float32 | Float64 |
+|---|---|---|
+| PoCL, barrier only | 50 | not run |
+| PoCL, with zeroing | 0 | 0 |
+| oneAPI, with zeroing | 0 | 0 |
+
+Matrix on oneAPI (ka_suite, bounds, gather, deferred, localmem; both modes, both types): all
+pass (`logs/probes-zeroing/summary.txt`). `ka_localmem_stale.jl`: 0/3 wrong in every variant
+on PoCL and oneAPI. Subagent runs; commit, lit counts, repeat lines and matrix checked in the logs.
+
+Open: the entry barrier sits inside KA's `if __validindex(ctx)`, like the kernel's own
+barrier; a partly valid work-group is untested. A split reverse function for a nested call
+that reaches the shared global would zero mid-pass (combined mode has the same hazard).
+Not tested: CUDA/AMDGPU devices, LLVM above 20, `spir64`.
+
 ## Baselines (filled in by Phase B)
 
 | Task | Result |
@@ -488,6 +521,7 @@ read, Julia 1.10. Logs `/tmp/mschanen/enzyme-oneapi/logs/probes-{e4,base}/repeat
 
 ## Log
 
+- 2026-12-15: E6.4: zeroing fix committed locally (`7597bafa6`); PoCL `localmem` reverse 50/50 wrong → 0/50 in Float32 and Float64.
 - 2026-12-15: E4.5: opened draft PR EnzymeAD/Enzyme#4178 (`spirv-barrier`, `9853f35f2`, base `aeded78cf`; `main` is now `1fa152900`, BLAS-only changes, merges cleanly). CI to be compared with `main`.
 - 2026-12-15: pushed `oneapi-addrspace` to Enzyme, Enzyme.jl and KernelAbstractions.jl (one commit each on the preallocated-tape PR heads).
 - 2026-12-15: J5.2: address-space change written as local commits on the three preallocated-tape PR heads; oneAPI prealloc testsuite 5/5 in Float32 and Float64. Nothing pushed.

@@ -250,7 +250,14 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
   reverse kernel in split mode (Enzyme, followed by a barrier), or zero it from KA's extension.
   Lit test in `ReverseMode/` for the chosen place.
 - Check: `localmem_stale` passes 10×; lit clean against baseline. Otherwise mark `[-]`.
-- [ ]
+- [x] 2026-12-15: zeroed in the reverse function in Enzyme, commit `7597bafa6` on local branch
+  `spirv-shadow-zero` (`wt/Enzyme-zeroing`, on top of `9853f35f2`). PoCL 0/50 wrong in both
+  types (was 50/50); lit as baseline plus 2 new tests (`STATE.md`, E6.4).
+
+#### E6.5 Draft PR, stacked on #4178
+- Do: push `spirv-shadow-zero` to EnzymeAD/Enzyme, draft PR with base `spirv-barrier`, no
+  signature; then update the PoCL sentence in #4178.
+- [ ] waiting for the user's go-ahead
 
 - [ ] E6 (all subtasks)
 

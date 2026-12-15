@@ -14,7 +14,7 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 
 | # | Issue | Status | Confidence | Task |
 |---|---|---|---|---|
-| I1 | Shadow of work-group memory is not zeroed in split mode | confirmed | observed (PoCL) | E6.4 |
+| I1 | Shadow of work-group memory is not zeroed in split mode | fixed locally (`7597bafa6`) | observed (PoCL) | E6.4 |
 | I2 | SPIR-V barrier is not mirrored in the reverse kernel | fixed locally (oneAPI), not upstream | observed | E4 (no upstream PR) |
 | I3 | Enzyme's cache `malloc` has no SPIR-V counterpart | confirmed | observed | J5 (upstream: Enzyme#4154, Enzyme.jl#4255, KA#1015) |
 | I4 | No derivative for OpenCL math built-ins | confirmed | observed | E5 (upstream: Enzyme#3954) |
@@ -23,7 +23,7 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 | I7 | The SPIR-V patch (E1, E3) changes no probe result | open | observed | E0, E1, E3 |
 | I8 | Three `gcpres*` lit tests fail on pristine Enzyme with `LLVM_full_jll` | open | observed | none |
 | I9 | Enzyme.jl `advanced` segfaults on Julia 1.13 on pristine `main` | open | observed | none |
-| I10 | `@localmem` reverse is deterministically wrong on PoCL, with and without the barrier fix | confirmed: caused by I1 | observed | E6.4 |
+| I10 | `@localmem` reverse is deterministically wrong on PoCL, with and without the barrier fix | fixed locally with I1 | observed | E6.4 |
 
 ---
 
@@ -67,6 +67,9 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 - **Fix (not written):** extend the zeroing in `CreatePrimalAndGradient` to
   `ReverseModeGradient`. Caveats: the barrier after the zeroing sits in a per-work-item body
   that KA calls under `__validindex`; Enzyme#3819 rewrites the same block.
+- **Fix (2026-12-15, local, not pushed):** commit `7597bafa6`, branch `spirv-shadow-zero`
+  (`wt/Enzyme-zeroing`), on top of the barrier commit. PoCL `localmem` reverse: 0/50 wrong in
+  Float32 and Float64 (`STATE.md`, E6.4). PR waits for the user's go-ahead.
 
 ## I2. SPIR-V barrier is not mirrored in the reverse kernel
 
