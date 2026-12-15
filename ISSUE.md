@@ -14,7 +14,7 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 
 | # | Issue | Status | Confidence | Task |
 |---|---|---|---|---|
-| I1 | Shadow of work-group memory is not zeroed in split mode | open | read | E6 |
+| I1 | Shadow of work-group memory is not zeroed in split mode | confirmed | observed (PoCL) | E6.4 |
 | I2 | SPIR-V barrier is not mirrored in the reverse kernel | fixed locally (oneAPI), not upstream | observed | E4 (no upstream PR) |
 | I3 | Enzyme's cache `malloc` has no SPIR-V counterpart | confirmed | observed | J5 (upstream: Enzyme#4154, Enzyme.jl#4255, KA#1015) |
 | I4 | No derivative for OpenCL math built-ins | confirmed | observed | E5 (upstream: Enzyme#3954) |
@@ -23,7 +23,7 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 | I7 | The SPIR-V patch (E1, E3) changes no probe result | open | observed | E0, E1, E3 |
 | I8 | Three `gcpres*` lit tests fail on pristine Enzyme with `LLVM_full_jll` | open | observed | none |
 | I9 | Enzyme.jl `advanced` segfaults on Julia 1.13 on pristine `main` | open | observed | none |
-| I10 | `@localmem` reverse is deterministically wrong on PoCL, with and without the barrier fix | open | observed | E6 |
+| I10 | `@localmem` reverse is deterministically wrong on PoCL, with and without the barrier fix | confirmed: caused by I1 | observed | E6.4 |
 
 ---
 
@@ -51,6 +51,22 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
   split mode, followed by a barrier), or KA's Enzyme extension. Undecided.
 - **Upstream:** Enzyme#3819 (open) rewrites the combined-mode zeroing for NVPTX and AMDGCN; it
   does not mention split mode. Any fix here has to be written against that PR's code.
+
+- **2026-12-15, E6.1/E6.2 (subagent, not re-run):** confirmed. The shadow global is created with
+  an undef initializer (`GradientUtils.cpp` ~6319, "TODO this needs initialization by entry");
+  the only zeroing is under `key.mode == ReverseModeCombined` (`EnzymeLogic.cpp` ~4779). KA
+  requests `ReverseSplitWithPrimal`, i.e. `ReverseModePrimal` + `ReverseModeGradient`. In the IR
+  the reverse kernel adds into the shadow, hits the barrier, reads the slot and only then
+  stores zero to it. **Observed on PoCL:** with a zero seed (`dY = 0`, so `dX` must be 0) the
+  first work-group returns `2x·s` with `s` equal to the primal buffer `x²` that the *augmented
+  forward kernel's last work-group* left in work-group memory; later work-groups are clean
+  because each slot is reset after it is read. Wrong in every run, 1, 2 and 4 work-groups.
+  **Not observed on the Max 1100:** exact zeros, 5/5, so that driver clears or relocates the
+  memory between kernels. Probe `probes/ka_localmem_stale.jl`, logs
+  `/tmp/mschanen/enzyme-oneapi/logs/e6/`. Not run: Float64, AMDGPU/CUDA (E6.3).
+- **Fix (not written):** extend the zeroing in `CreatePrimalAndGradient` to
+  `ReverseModeGradient`. Caveats: the barrier after the zeroing sits in a per-work-item body
+  that KA calls under `__validindex`; Enzyme#3819 rewrites the same block.
 
 ## I2. SPIR-V barrier is not mirrored in the reverse kernel
 
@@ -150,5 +166,7 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
 - **Guess:** I1. PoCL may reuse one block of work-group memory for successive work-groups, so a
   shadow that is never zeroed carries the previous work-group's adjoints over. Not checked.
   KA#1012 reports the same cell as "wrong adjoint" on PoCL.
-- **To settle:** E6.1 / E6.2; a single work-group launch (`ndrange == workgroupsize`) on PoCL
-  should pass if the guess is right.
+- **Settled 2026-12-15:** it is I1, with a different mechanism than guessed: the stale data is
+  the forward kernel's primal buffer, not adjoints of earlier work-groups (a single work-group
+  launch fails too). The two constants are reproduced by arithmetic: 2.875 = correct value +
+  2·x·stale with the barrier fix; 2.128 on upstream, where the partner's term is also missing.

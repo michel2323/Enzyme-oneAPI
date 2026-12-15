@@ -228,7 +228,7 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
 - Do: in the E4.4 IR dump of both kernels (augmented forward, reverse), look for any store of
   zero to `@local_memory_shadow` and for where the shadow global is created.
 - Check: `ISSUE.md` I1 says "no zeroing in either kernel" or names the instruction that does it.
-- [ ]
+- [x] 2026-12-15: no zeroing in either kernel in split mode (source and IR). Subagent result
 
 #### E6.2 Probe that shows stale contents
 - Do: new probe `localmem_stale` in `probes/ka_probes.jl`: first launch a kernel that fills a
@@ -237,7 +237,7 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
   Run 10× on oneAPI and on PoCL, forward and reverse.
 - Check: I1 is marked *observed* with the failing rate, or *dropped* with what was tried
   (drivers may zero work-group memory; say whether the test could have detected the problem).
-- [ ]
+- [x] 2026-12-15: `probes/ka_localmem_stale.jl`. PoCL: wrong in every run, stale value = forward kernel's primal buffer. Max 1100: exact zeros 5/5. Float32 only. Subagent result
 
 #### E6.3 Same question on AMDGPU
 - Do: needs the pinwheel environment from X1. Run the `localmem` and `localmem_stale` probes

@@ -67,7 +67,11 @@ to "test the open PR on oneAPI". E4 (barrier) has no PR and stays ours. New work
 E4 → E6 → test #3954 (E5) → test the preallocated-tape stack on oneAPI (J5).
 
 E4 is implemented locally and fixes `@localmem` reverse on oneAPI (section "E4: barrier
-mirroring"); PoCL remains wrong for another reason (I10). Next: E6.
+mirroring"); PoCL remains wrong for another reason (I10), which E6 traced to the missing
+shadow zeroing in split mode (`ISSUE.md` I1: the reverse kernel's shadow starts with the
+forward kernel's primal buffer on PoCL; the Max 1100 hands out clean memory). So `@localmem`
+reverse needs two Enzyme fixes: the barrier (PR being prepared) and the zeroing (E6.4, not
+written; nothing goes upstream about it before a fix and PR exist).
 
 Upstream PRs for Enzyme and Enzyme.jl go on branches in the upstream repositories, not a
 fork (user, 2026-12-14; `gh` reports push access to both).
@@ -414,6 +418,7 @@ read, Julia 1.10. Logs `/tmp/mschanen/enzyme-oneapi/logs/probes-{e4,base}/repeat
 
 ## Log
 
+- 2026-12-15: E6.1/E6.2 done (subagent): the missing shadow zeroing in split mode (I1) is the cause of the PoCL failure (I10); not observable on the Max 1100. Next for it: E6.4 (fix), E6.3 (AMDGPU) with X1.
 - 2026-12-15: user decisions: open an Enzyme PR for the barrier fix; report the zeroing issue only together with a fix and PR; add `oneAPIBackend` support to the preallocated-tape rule. Barrier change isolated onto upstream `aeded78cf` (`wt/Enzyme-barrier`, `patches/enzyme-spirv-barrier.patch`); verification running.
 - 2026-12-15: E4.1–E4.3 done (subagent), E4.4 on oneAPI: 0/100 wrong with the barrier fix vs 16/100 upstream. PoCL still wrong 50/50 (I10).
 - 2026-12-15: searched upstream for overlapping PRs: Enzyme#3954 (= E5), Enzyme#4154 / Enzyme.jl#4255 / KA#1015 (= J5), Enzyme#3819 (touches E3's code), KA#1012 (confirms I2). No PR for the barrier (E4).
