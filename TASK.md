@@ -368,8 +368,20 @@ Every J task ends with `git runic main` and the B2 recipe restricted to the touc
   `dynloop` variant whose trip count comes from an argument, and with the original probe.
 - Check: result per variant in `STATE.md`; a list of what a PR against KA or oneAPI.jl would
   contain. Nothing pushed.
-- [ ] 2026-12-15: blocked. With the trait enabled the caches live in AS 0 (private on SPIR-V)
-  and read back as zero; needs Enzyme#4154 / Enzyme.jl#4255 / KA#1015 changes (`ISSUE.md` I3).
+- [x] 2026-12-15: with the trait enabled the caches live in AS 0 (private on SPIR-V) and read
+  back as zero (`ISSUE.md` I3). Fixed locally, see J5.3.
+
+#### J5.3 Address-space change on top of the three PR heads
+- Do: buffer and caches in the data layout's globals address space (Enzyme#4154),
+  `TapeBuffer{AS}` (Enzyme.jl#4255), opt-in hook and device pointer (KA#1015).
+- Check: oneAPI prealloc testsuite 5/5 both types; PoCL unchanged; lit unchanged.
+- [x] 2026-12-15: local branches `oneapi-addrspace` (`ea2db2d83`, `11e62aa7`, `6525354c`);
+  results in `STATE.md`, J5.2.
+
+#### J5.4 Hand the change to the PR author
+- Do: the three PRs are Valentin's. Decide with the user: commits pushed to those PR branches,
+  or branches/patches offered to the author. Nothing pushed before that.
+- [ ] waiting for the user's decision
 
 - [ ] J5 (all subtasks)
 

@@ -109,6 +109,42 @@ PoCL every address space is host memory, so it works there; KA#1015 states this 
 Enabling the trait is not enough: the fix needs Enzyme to put the buffer and caches in a
 global/generic address space on SPIR-V (see `ISSUE.md` I3).
 
+### J5.2 (2026-12-15): address-space change, local; oneAPI passes 5/5
+
+Local commits on branches `oneapi-addrspace`, one on top of each exact PR head, authored as
+the user, no attribution, **nothing pushed**. The PR heads had not moved and none of them
+deals with the address space (#4154 lists it as an open point).
+
+| Worktree | Commit | Parent (PR head) | Change |
+|---|---|---|---|
+| `wt/Enzyme-4154` | `ea2db2d83` | `25838159` | buffer, `__enzyme_tape_alloc` placeholder, cache pointer types and anonymous tape use `DataLayout::getDefaultGlobalsAddressSpace()` (`G<n>`, 0 if absent); new lit test `ReverseMode/prealloc-tape-addrspace.ll` |
+| `wt/Enzyme.jl-4255` | `11e62aa7` | `7145a560` | `TapeBuffer{AS}`; thunk argument type from the buffer; `addrspacecast!` on the inline-ABI path |
+| `wt/KA-1015` | `6525354c` | `bbc65c4a` | public hook `supports_preallocated_tape(::Backend)`, true for `POCLBackend` and (in `ext/oneAPIExt.jl`) `oneAPIBackend`; `tape_slice` passes the device array's pointer |
+
+SPIR-V (`-G1`) gets AS 1, the address space of `oneDeviceArray`; host and PTX stay at 0;
+AMDGPU (`G1`) would get 1 (not tested). oneAPI.jl needs no change.
+
+| Run (Julia 1.13.4, libEnzyme from `ea2db2d83`) | Float32 | Float64 |
+|---|---|---|
+| oneAPI: prealloc testsuite (trait from KA's `oneAPIExt`) | 5/5 (was 3/5) | 5/5 (was 3/5) |
+| oneAPI: `enzyme_testsuite(oneAPIBackend, oneArray, true, T)` | 23/23 | 23/23 |
+| oneAPI: `ka_dynloop_arg.jl`, n = 0, 1, 17, 100 | pass | pass |
+| oneAPI: original `dynloop` probe | `EnzymePreallocatedTapeError`, by design | same |
+| PoCL: prealloc testsuite | 5/5 | 5/5 (with the suite: 28/28) |
+| PoCL: `enzyme_testsuite` | 23/23 | (in the 28/28) |
+| Enzyme.jl `test/preallocated_tape.jl`, host | 7/7 | |
+
+Lit (`run_lit_4154.sh`, logs `logs/J5.2-lit-*`): LLVM 15 `check-enzyme-bench` has the same
+single failure as the PR head (`blas/trsm_r.ll`). All `prealloc-tape*` tests are gated on
+LLVM ≥ 17, so 15 and 16 check nothing; on LLVM 21 (`LLVM_full_jll` 21.1.8) 9/9 pass and the
+new test fails on the PR head. On LLVM 20 four of the PR's own prealloc tests fail on the
+`captures(none)` spelling, independent of this change. Not run: full lit on 16 and 21.
+
+Limits: a stack allocation moved to the heap (`enzyme_fromstack`) is not placed in the
+buffer on SPIR-V/PoCL (address spaces differ) and gives `EnzymePreallocatedTapeError`
+(inferred, no test hits it). Trip counts from array contents still error, by design.
+Subagent results; summary rows of the logs in `logs/prealloc/J5.2-*` checked, runs not repeated.
+
 ### K1 (2026-12-14): KA#986 step passes locally; the author rebased the PR themself
 
 `wt/KernelAbstractions.jl`, branch `enzyme-ci-oneapi` @ `a35efd48`: KA `main` (`18e02d2f`) plus
@@ -451,6 +487,7 @@ read, Julia 1.10. Logs `/tmp/mschanen/enzyme-oneapi/logs/probes-{e4,base}/repeat
 
 ## Log
 
+- 2026-12-15: J5.2: address-space change written as local commits on the three preallocated-tape PR heads; oneAPI prealloc testsuite 5/5 in Float32 and Float64. Nothing pushed.
 - 2026-12-15: barrier PR prepared locally: `9853f35f2` on `spirv-barrier` (base upstream `aeded78cf`), verified standalone; description in `prs/P4.md`. Not pushed. On `aeded78cf` the three `gcpres*` lit tests pass and `blas/trsm_r.ll` fails with this toolchain (pristine too).
 - 2026-12-15: J5 (subagent): the preallocated-tape stack passes on PoCL; on oneAPI the tape buffer is in address space 0 (private memory), so cached values are lost. Follow-up subagent is changing the address space locally on top of the three PR heads.
 - 2026-12-15: E6.1/E6.2 done (subagent): the missing shadow zeroing in split mode (I1) is the cause of the PoCL failure (I10); not observable on the Max 1100. Next for it: E6.4 (fix), E6.3 (AMDGPU) with X1.

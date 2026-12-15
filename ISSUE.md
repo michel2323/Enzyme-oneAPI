@@ -113,6 +113,10 @@ Confidence: *observed* (seen in a run or in emitted IR) · *read* (from source c
   from the derivative instead of fixing AS 0; KA#1015 passes the device array's own pointer
   (AS 1 for `oneArray`) instead of `reinterpret(LLVMPtr{UInt8, 0}, addr)`, and makes the
   backend trait extendable (it is internal to `EnzymeExt` today).
+- **Fix (2026-12-15, local, not pushed):** one commit on top of each PR head (branches
+  `oneapi-addrspace`); the oneAPI prealloc testsuite goes from 3/5 to 5/5 in Float32 and
+  Float64 (`STATE.md`, J5.2). Open: how it reaches the author (`TASK.md` J5.4); stack
+  allocations moved to the heap are not covered.
 
 ## I4. No derivative for OpenCL math built-ins
 
