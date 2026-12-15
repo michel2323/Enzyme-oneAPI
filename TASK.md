@@ -212,7 +212,7 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
   PoCL (`cpu` target). Re-run the whole probe matrix once.
 - Check: 0 wrong results in 30 runs (before: 5 of 8 Float32 runs wrong); no other cell of the
   matrix changes. If wrong results remain, record the rate and go to E6 before claiming a fix.
-- [~] 2026-12-15: oneAPI: 0 wrong in 100 launches with the fix (50 Float32, 50 Float64, one process each); upstream build in the same test: 13/50 and 3/50. **PoCL: 50/50 wrong with and without the fix** (deterministic, too large instead of a missing term; I10) → E6. IR dump and matrix re-run in progress
+- [x] 2026-12-15: oneAPI: 0 wrong in 100 launches with the fix (50 Float32, 50 Float64, one process each); upstream build in the same test: 13/50 and 3/50. The other probes are unchanged (same passes, same errors), and the IR has the barrier between shadow write and read. PoCL stays wrong 50/50 for another reason (I10 = I1, E6.4)
 
 - [ ] E4 (all subtasks)
 
