@@ -112,7 +112,8 @@ global/generic address space on SPIR-V (see `ISSUE.md` I3).
 ### J5.2 (2026-12-15): address-space change, local; oneAPI passes 5/5
 
 Local commits on branches `oneapi-addrspace`, one on top of each exact PR head, authored as
-the user, no attribution, **nothing pushed**. The PR heads had not moved and none of them
+the user, no attribution. Pushed 2026-12-15 as branches `oneapi-addrspace` on the three
+upstream repositories (user's decision: separate branches, no PR, not on the author's PR branches). The PR heads had not moved and none of them
 deals with the address space (#4154 lists it as an open point).
 
 | Worktree | Commit | Parent (PR head) | Change |
@@ -487,6 +488,7 @@ read, Julia 1.10. Logs `/tmp/mschanen/enzyme-oneapi/logs/probes-{e4,base}/repeat
 
 ## Log
 
+- 2026-12-15: pushed `oneapi-addrspace` to Enzyme, Enzyme.jl and KernelAbstractions.jl (one commit each on the preallocated-tape PR heads).
 - 2026-12-15: J5.2: address-space change written as local commits on the three preallocated-tape PR heads; oneAPI prealloc testsuite 5/5 in Float32 and Float64. Nothing pushed.
 - 2026-12-15: barrier PR prepared locally: `9853f35f2` on `spirv-barrier` (base upstream `aeded78cf`), verified standalone; description in `prs/P4.md`. Not pushed. On `aeded78cf` the three `gcpres*` lit tests pass and `blas/trsm_r.ll` fails with this toolchain (pristine too).
 - 2026-12-15: J5 (subagent): the preallocated-tape stack passes on PoCL; on oneAPI the tape buffer is in address space 0 (private memory), so cached values are lost. Follow-up subagent is changing the address space locally on top of the three PR heads.

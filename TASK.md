@@ -381,7 +381,9 @@ Every J task ends with `git runic main` and the B2 recipe restricted to the touc
 #### J5.4 Hand the change to the PR author
 - Do: the three PRs are Valentin's. Decide with the user: commits pushed to those PR branches,
   or branches/patches offered to the author. Nothing pushed before that.
-- [ ] waiting for the user's decision
+- [~] 2026-12-15 (user): separate branches. Pushed `oneapi-addrspace` to EnzymeAD/Enzyme
+  (`ea2db2d83`), EnzymeAD/Enzyme.jl (`11e62aa7`) and JuliaGPU/KernelAbstractions.jl (`6525354c`).
+  No PR opened; the user points the author to them.
 
 - [ ] J5 (all subtasks)
 
