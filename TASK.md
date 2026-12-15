@@ -178,7 +178,7 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
   EnzymeAD/Enzyme (not a fork) and open it as a **draft** PR, description without a Claude
   signature, after the user's confirmation.
 - Check: PR open, its CI compared with `main`'s.
-- [~] 2026-12-15: commit `9853f35f2` on local branch `spirv-barrier` (`wt/Enzyme-barrier`, base `aeded78cf`), no attribution. Lit 15/16: only `blas/trsm_r.ll` fails, also on pristine `aeded78cf` (checked on LLVM 15). Device: 0/50 and 0/50 wrong on the Max 1100; PoCL 50/50 wrong (I1). clang-format clean. Description in `prs/P4.md`. Waiting for the user's go-ahead to push and open the draft
+- [~] 2026-12-15: commit `9853f35f2` on local branch `spirv-barrier` (`wt/Enzyme-barrier`, base `aeded78cf`), no attribution. Lit 15/16: only `blas/trsm_r.ll` fails, also on pristine `aeded78cf` (checked on LLVM 15). Device: 0/50 and 0/50 wrong on the Max 1100; PoCL 50/50 wrong (I1). clang-format clean. Description in `prs/P4.md`. Pushed and opened as draft EnzymeAD/Enzyme#4178 (2026-12-15). Open: compare its CI with `main`.
 
 #### E4.1 Lit reproducer
 - Do: `enzyme/test/Enzyme/ReverseMode/spirv-barrier.ll`, modelled on `nvvm-barrier-args.ll`:

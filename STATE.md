@@ -488,6 +488,7 @@ read, Julia 1.10. Logs `/tmp/mschanen/enzyme-oneapi/logs/probes-{e4,base}/repeat
 
 ## Log
 
+- 2026-12-15: E4.5: opened draft PR EnzymeAD/Enzyme#4178 (`spirv-barrier`, `9853f35f2`, base `aeded78cf`; `main` is now `1fa152900`, BLAS-only changes, merges cleanly). CI to be compared with `main`.
 - 2026-12-15: pushed `oneapi-addrspace` to Enzyme, Enzyme.jl and KernelAbstractions.jl (one commit each on the preallocated-tape PR heads).
 - 2026-12-15: J5.2: address-space change written as local commits on the three preallocated-tape PR heads; oneAPI prealloc testsuite 5/5 in Float32 and Float64. Nothing pushed.
 - 2026-12-15: barrier PR prepared locally: `9853f35f2` on `spirv-barrier` (base upstream `aeded78cf`), verified standalone; description in `prs/P4.md`. Not pushed. On `aeded78cf` the three `gcpres*` lit tests pass and `blas/trsm_r.ll` fails with this toolchain (pristine too).
