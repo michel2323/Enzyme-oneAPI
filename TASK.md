@@ -3,6 +3,8 @@
 Status: `[ ]` todo · `[~]` in progress · `[x]` done and check passed · `[!]` blocked · `[-]` dropped.
 Every task has one **Check** with a pass criterion. A task is done only when its check passed
 and the result is recorded in `STATE.md`. Agents are Opus 5.5 at medium effort (`PLAN.md` §7).
+Subtasks (`E4.1`, …) each have their own box; the task's box is checked when all of them are.
+Problems that come up outside a task go to `ISSUE.md` (`I1`, …) and are linked from the task that owns them.
 
 Shorthand: `$W` = `/storage/users/mschanen/git/Enzyme-oneAPI`, `$S` = `/tmp/mschanen/enzyme-oneapi`
 (builds, logs, lock), `$D` = `/tmp/mschanen/julia_depots/enzyme-oneapi` (depot prefix),
@@ -14,15 +16,20 @@ Shorthand: `$W` = `/storage/users/mschanen/git/Enzyme-oneAPI`, `$S` = `/tmp/msch
 B1 ─┬─ B2 ──────────────┐
     ├─ B3 ── B4         ├─ (baseline recorded)
     └─ B5 ── B6 ────────┘
-E0 ── E1 ── E2 ── E3 ── E4 ── E5        needs B3, B4;  probes from B6
-O1 ── O2 ── O3 ── O4                    needs B5;  O2 needs J1
+E4 ── E6                                needs B4, B6;  first, on top of the WIP patch (I2, I1)
+E0 ── E1 ── E2 ── E3 ── (E4) ── E5      needs B3, B4;  probes from B6
+O1 ── O2 ── O3 ── O4                    needs B5;  O2 needs J1;  O3 needs J5
 J1 ── J2 ── J3 ── J4                    needs B2, B6;  J2 needs E1..E5;  J3 needs O2
+J5                                      needs B6 (I3); independent of the E stack
 K1                                      needs O1
 X1 (after O1) ── X2 (after J3)
 R0 gates every push;  R1..R13 one per PR, after its tasks
 ```
 
 Parallel lanes once Phase B is done: {E0…E5}, {O1, J1}, then {O2, J2}.
+
+Order after the root-cause analysis of 2026-12-14: **E4 → E6 → J5 → E5/J2**, because E4 is the
+first change with a visible effect (I7). E0–E3 are packaging and review of code that exists.
 
 ---
 
@@ -123,8 +130,10 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
   read-only address spaces 2 and 7. Add a reverse-mode lit test showing `atomicrmw fadd` for a
   `spir64` and a `spirv64` module. Confirm `Triple::isSPIRV` and the `v1.x` sub-arch on LLVM 15.
 - Check: lit on 15 and 16: no test fails that passes in B4; `realloc_spirv.ll` and the new
-  atomics test pass. B6 probe `dynloop` no longer references `realloc`; `gather` (reverse) gives
-  `dx[1] == N` before and after (Enzyme.jl already requests atomic accumulation on GPU targets).
+  atomics test pass. `gather` (reverse) gives `dx[1] == N` before and after (Enzyme.jl already
+  requests atomic accumulation on GPU targets).
+- Note (I7): no probe changes with this part; `dynloop` never contains `realloc`, it fails on
+  `malloc` (I3, J5). The evidence for this PR is the lit tests.
 - [ ]
 
 ### E2. SPIR-V built-ins are inactive integers (P2)
@@ -144,19 +153,88 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
   barrier's scope and semantics operands against what SPIRVIntrinsics emits for `barrier()`.
 - Check: lit clean, `spirv_sharedmem.ll` passes; the existing `sharedmem.ll`,
   `sharedmem_two_kernels.ll`, `realloc_amdgpu.ll` still pass.
+- Note (I1, I7): this code is only reached in combined reverse mode, so it has no effect
+  through KernelAbstractions. E6 decides whether split mode needs the same.
 - [ ]
 
 ### E4. Barriers inside kernels (P4)
-- Agent `enzyme-cpp` · Depends: E3 · Size M
+- Agent `enzyme-cpp` · Depends: B4, B6 (for the PR: E3, or `main` directly, see note) · Size M
+- Fixes: I2 (`@localmem` + `@synchronize` gives a wrong reverse result, intermittently).
+- Work in `wt/Enzyme-spirv` (upstream `95d7c9196` + WIP patch), as a local commit on top.
+- Note: the change matches barriers by function name and does not need `isSPIRVArch`, so the
+  PR could be based on `main` and go up before P1–P3. Decide at E0.
+
+#### E4.1 Lit reproducer
+- Do: `enzyme/test/Enzyme/ReverseMode/spirv-barrier.ll`, modelled on `nvvm-barrier-args.ll`:
+  a `spirv64` function that stores to shared memory, calls
+  `_Z22__spirv_ControlBarrierjjj(i32 2, i32 2, i32 784)`, then loads. `CHECK` that the reverse
+  block contains the same call with the same operands. A second function for the OpenCL
+  spelling (`_Z7barrierj`).
+- Check: the test fails on `wt/Enzyme-base` (no barrier in the reverse block) on LLVM 15 and 16.
+- [ ]
+
+#### E4.2 Recognise barrier calls
 - Do: add `isGPUBarrierCall(const CallBase &)` covering the intrinsics and the calls
   `_Z22__spirv_ControlBarrierjjj`, `_Z7barrierj`, `_Z18work_group_barrierj`; use it at every
-  site that matches `nvvm_barrier*` / `amdgcn_s_barrier` (`AdjointGenerator.h`,
+  site that matches `nvvm_barrier*` / `amdgcn_s_barrier` (`AdjointGenerator.h` ~4845,
   `GradientUtils.cpp` ~7598, `EnzymeLogic.cpp` ~477, `Utils.h` ~1190 and ~1224,
-  `ActivityAnalysis.cpp` ~465, `DifferentialUseAnalysis.cpp` ~469). New `spirv-barrier.ll`
-  modelled on `nvvm-barrier-args.ll`.
-- Check: lit clean, new test shows the barrier mirrored in the reverse pass. B6 probe
-  `localmem` reverse passes on oneAPI, Float32 and Float64.
+  `ActivityAnalysis.cpp` ~465, `DifferentialUseAnalysis.cpp` ~469). List each site and what it
+  decides (mirror in reverse, inactive, not cached, no unwind) in the commit message.
+- Check: E4.1's test passes on LLVM 15 and 16; `nvvm-barrier-args.ll` and the `sharedmem*`
+  tests still pass.
 - [ ]
+
+#### E4.3 Lit regression run
+- Do: the three CI targets on LLVM 15 and 16 (`$S/run_lit.sh`).
+- Check: failure list identical to `B4-lit-{15,16}-base.txt` (the three `gcpres*`, I8).
+- [ ]
+
+#### E4.4 Probe on the device
+- Do: `scripts/probes-local-enzyme.sh` with the E4 tree (Julia 1.13); dump the reverse kernel
+  with `probes/ka_dump_ir.jl` and find the barrier between the shadow write and the shadow
+  read. Then `localmem` Reverse 10× each for Float32 and Float64 on oneAPI, and 10× Float32 on
+  PoCL (`cpu` target). Re-run the whole probe matrix once.
+- Check: 0 wrong results in 30 runs (before: 5 of 8 Float32 runs wrong); no other cell of the
+  matrix changes. If wrong results remain, record the rate and go to E6 before claiming a fix.
+- [ ]
+
+- [ ] E4 (all subtasks)
+
+### E6. Shadow of work-group memory in split mode (investigation, I1)
+- Agent `enzyme-cpp` · Depends: E4 · Size S–M
+- Why: Enzyme zeroes the shadow of work-group memory only in `ReverseModeCombined`;
+  KernelAbstractions uses split mode, so the reverse kernel may accumulate into stale memory.
+  Read from source, not shown to produce wrong values.
+
+#### E6.1 Confirm from IR
+- Do: in the E4.4 IR dump of both kernels (augmented forward, reverse), look for any store of
+  zero to `@local_memory_shadow` and for where the shadow global is created.
+- Check: `ISSUE.md` I1 says "no zeroing in either kernel" or names the instruction that does it.
+- [ ]
+
+#### E6.2 Probe that shows stale contents
+- Do: new probe `localmem_stale` in `probes/ka_probes.jl`: first launch a kernel that fills a
+  `@localmem` buffer of the same size with a large non-zero value, then differentiate a kernel
+  that uses only part of its buffer (or adds into it). Compare against the host reference.
+  Run 10× on oneAPI and on PoCL, forward and reverse.
+- Check: I1 is marked *observed* with the failing rate, or *dropped* with what was tried
+  (drivers may zero work-group memory; say whether the test could have detected the problem).
+- [ ]
+
+#### E6.3 Same question on AMDGPU
+- Do: needs the pinwheel environment from X1. Run the `localmem` and `localmem_stale` probes
+  with `ROCBackend`.
+- Check: result recorded in I1; tells whether this is a general Enzyme issue or SPIR-V only.
+- [ ] (can wait for X1)
+
+#### E6.4 Decide and, if needed, fix
+- Do: only if E6.2 or E6.3 shows wrong values. Options: zero the shadow at the start of the
+  reverse kernel in split mode (Enzyme, followed by a barrier), or zero it from KA's extension.
+  Lit test in `ReverseMode/` for the chosen place.
+- Check: `localmem_stale` passes 10×; lit clean against baseline. Otherwise mark `[-]`.
+- [ ]
+
+- [ ] E6 (all subtasks)
 
 ### E5. OpenCL math built-ins (P5)
 - Agent `enzyme-cpp` · Depends: E1 (stacked on E4) · Size M
@@ -199,8 +277,8 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
 - [ ]
 
 ### O3. Does the device heap limit reverse mode?
-- Agent `oneapi` · Depends: O2, E1 · Size S (investigation)
-- Do: with the E-stack libEnzyme, run B6 probe `dynloop` with growing trip counts; inspect
+- Agent `oneapi` · Depends: J5 · Size S (investigation)
+- Do: with J5's mapping, run B6 probe `dynloop` with growing trip counts; inspect
   `@device_code_llvm` for `malloc` calls and their sizes; find the trip count at which the
   1 KiB arena (`src/device/runtime.jl:39`) is exhausted and what the user sees then.
 - Check: `STATE.md` records the largest working tape size, the failure mode beyond it, and a
@@ -233,6 +311,9 @@ Every J task ends with `git runic main` and the B2 recipe restricted to the touc
   `ptrtoint!` on globals with an address-space-safe cast (#3405 part 3; SPIR-V and AMDGPU
   data layouts put globals in address space 1). Read #3405, #4154, #3658 and #4141 first so
   the change does not collide with them.
+- Scope after B6 (I5): `bounds` already passes on oneAPI and #4154 does not reproduce there.
+  What remains is the "no derivative" path: a kernel using an undifferentiable function must
+  report `EnzymeNoDerivativeError` naming the function, not `cannot relocate ejl_jl_nothing`.
 - Check: B6 probe `bounds` compiles and passes on oneAPI, forward and reverse; the MWE of
   #4154 passes on pinwheel with AMDGPU 2.13.1; `Pkg.test(; test_args=["errors"])` and the
   `core` tests pass on 1.13 and 1.10.
@@ -249,6 +330,26 @@ Every J task ends with `git runic main` and the B2 recipe restricted to the touc
   Enzyme_jll 0.0.312 the suite degrades to the documented subset, not to crashes. If nothing
   is left to do, mark `[-]` and drop P9.
 - [ ]
+
+### J5. Map Enzyme's cache allocation to the device allocator (I3; goes into P9)
+- Agent `enzyme-jl` · Depends: B6 · Size M · independent of the E stack
+
+#### J5.1 How do the other back ends do it
+- Do: read how `malloc`/`free` emitted by Enzyme are resolved for CUDA (`ptx_intrinsics` in
+  GPUCompiler) and AMDGPU (GCN runtime, `mark_gpu_intrinsics!`, `process_module`); run the
+  `dynloop` probe on PoCL to have a GPU-free reproducer.
+- Check: `ISSUE.md` I3 names the mechanism per back end and the place for the SPIR-V case.
+- [ ]
+
+#### J5.2 Mapping for SPIR-V
+- Do: after Enzyme runs, rewrite `malloc` to the back end's `gpu_malloc` runtime function and
+  `free` to a no-op or the runtime's free, for `SPIRVCompilerTarget` jobs (or for every
+  non-native target that has no `malloc` intrinsic). Test in `test/` that runs on PoCL.
+- Check: probe `dynloop` Reverse compiles and passes on oneAPI and PoCL for a trip count that
+  fits the 1 KiB arena; no other probe cell changes. Larger tapes are O3/O4.
+- [ ]
+
+- [ ] J5 (all subtasks)
 
 ### J3. `test/oneapi.jl` and Buildkite (P13, part 1)
 - Agent `enzyme-jl` · Depends: J2, O2 · Size M

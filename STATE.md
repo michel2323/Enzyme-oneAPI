@@ -1,6 +1,6 @@
 # State
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-15.
 Update this file after every task: the task's check result, changed SHAs, new findings.
 
 ## Where things stand
@@ -55,6 +55,10 @@ Root causes found (section "Root causes of the two kernel failures"): the SPIR-V
 not mirrored in the reverse pass (E4), and Enzyme's cache `malloc` is not mapped to a SPIR-V
 device allocator (J2/O4). Next: implement E4 in `wt/Enzyme-spirv` with a lit test and re-run
 `localmem`. Not started.
+
+2026-12-15: side findings are now tracked in `ISSUE.md` (I1–I9; I1 is the split-mode shadow
+zeroing). `TASK.md` got subtasks for E4, and the new tasks E6 (I1) and J5 (`malloc` mapping, I3).
+Working order: E4 → E6 → J5 → E5/J2.
 
 Upstream PRs for Enzyme and Enzyme.jl go on branches in the upstream repositories, not a
 fork (user, 2026-12-14; `gh` reports push access to both).
@@ -323,7 +327,7 @@ in `ReverseModeCombined` (`EnzymeLogic.cpp` about line 4787). KA differentiates 
 (augmented forward and reverse are two kernels), so the patch's zeroing code (E3) is never
 reached there and `@local_memory_shadow` starts uninitialised in the reverse kernel. Not shown
 to cause wrong values here (the errors seen are a missing term, not garbage), and it would
-affect CUDA/AMDGPU the same way; not tested.
+affect CUDA/AMDGPU the same way; not tested. Tracked as `ISSUE.md` I1, task E6.
 
 **`dynloop` reverse: Enzyme's `malloc` has no SPIR-V counterpart.** The augmented forward
 kernel contains `%…_malloccache = call ptr @malloc(i64 …)` (`!enzyme_cache_alloc`) for the
@@ -351,6 +355,7 @@ user-visible fix, and E5/J2 (math built-ins) fixes the most common failure.
 
 ## Log
 
+- 2026-12-15: created `ISSUE.md` (I1–I9); `TASK.md`: E4 split into E4.1–E4.4, new E6 and J5, checks of E1/E3 and scope of J1 adjusted to the findings.
 - 2026-12-14: root causes from IR: no barrier in the reverse kernel on SPIR-V (`localmem`); unmapped `malloc` (`dynloop`).
 - 2026-12-14: probes against local libEnzyme (patched and upstream): the SPIR-V patch changes no probe result; `localmem` reverse is intermittent on both.
 - 2026-12-14: B6 done: probe matrix recorded (22/34 pass; four distinct failure causes).

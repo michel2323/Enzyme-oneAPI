@@ -76,6 +76,7 @@ gpu $JULIA --project=. -e 'using Pkg; Pkg.test(; test_args=["--quickfail", "exte
 
 - `PLAN.md`, `TASK.md`, `STATE.md`: design and PR stack, tasks, current state. `STATE.md`
   describes the machine the work started on; paths and hardware differ elsewhere.
+- `ISSUE.md`: problems found along the way that are not yet a planned change.
 - `CLAUDE.md`: orientation for Claude Code sessions in this folder.
 - `probes/`: the Julia scripts behind `scripts/ka-suite.sh`.
 - `patches/enzyme-spirv-wip.patch`: SPIR-V changes to Enzyme's C++ that exist nowhere else.

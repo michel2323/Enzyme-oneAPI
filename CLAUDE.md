@@ -13,10 +13,12 @@ stacked upstream PRs. It holds three independent upstream checkouts plus trackin
 - `oneAPI.jl/` — JuliaGPU/oneAPI.jl. The user's own checkout, on their branch with untracked scratch files. Do not change its branch or working tree; work in a worktree under `wt/` instead.
 - `wt/` — git-ignored working copies: worktrees of `oneAPI.jl/` (`wt/oneAPI.jl`, the merged #771 commit) and a clone of KernelAbstractions.jl (`wt/KernelAbstractions.jl`, default branch `main`).
 - `probes/` — small Julia scripts that run KernelAbstractions' Enzyme suite against oneAPI.
-- `PLAN.md` (design, LLVM matrix, CI recipes, PR stack P1–P13, no P12), `TASK.md` (checkable tasks with dependencies), `STATE.md` (current state and log).
+- `PLAN.md` (design, LLVM matrix, CI recipes, PR stack P1–P13, no P12), `TASK.md` (checkable tasks with dependencies), `STATE.md` (current state and log), `ISSUE.md` (problems found along the way that are not yet a planned change, `I1`…).
 
 Read `STATE.md` first, then the next open task in `TASK.md`. Update `STATE.md` after each
-task. Verify its claims about upstream PRs and CI before relying on them; they go stale quickly.
+task. When something comes up that is not part of the task at hand (an unconfirmed defect, a
+toolchain oddity, a failing test on pristine upstream), add it to `ISSUE.md` and link it from
+the task that owns it. Verify its claims about upstream PRs and CI before relying on them; they go stale quickly.
 
 ## How the pieces fit
 
