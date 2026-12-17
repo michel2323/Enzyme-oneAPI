@@ -261,6 +261,13 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
   description in `prs/E6-zeroing.md` (no "Not tested" section, user). Lit 15/16 and the
   device repeats rerun on that commit. Open: CI compared with `main`.
 
+#### E6.6 Review: zero only at the top level (#4243, wsmoses 2026-12-17)
+- Do: `topLevel` in `ReverseCacheKey`; test with a helper call that touches the shared buffer.
+- Check: lit as baseline plus the new test; device repeats unchanged; reply and push after the
+  user's go-ahead.
+- [~] 2026-12-17: prototype `4f092e03a` (`wt/Enzyme-zeroing-toplevel`), lit clean; device run
+  and go-ahead pending.
+
 - [ ] E6 (all subtasks)
 
 ### E5. OpenCL math built-ins (P5 = EnzymeAD/Enzyme#3954, open upstream)
