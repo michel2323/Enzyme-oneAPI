@@ -1,4 +1,4 @@
-With this PR the derivative of a call inside the kernel zeroes too, and wipes what its caller has already accumulated.
+With the first commit the derivative of a call inside the kernel zeroes too, and wipes what its caller has already accumulated.
 
 Combined mode on `main` has the same problem when a call becomes a combined sub-derivative, so I fixed both here. The second commit adds a `topLevel` field to `ReverseCacheKey`:
 
