@@ -265,8 +265,8 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
 - Do: `topLevel` in `ReverseCacheKey`; test with a helper call that touches the shared buffer.
 - Check: lit as baseline plus the new test; device repeats unchanged; reply and push after the
   user's go-ahead.
-- [~] 2026-12-17: prototype `4f092e03a` (`wt/Enzyme-zeroing-toplevel`), lit clean; device run
-  and go-ahead pending.
+- [x] 2026-12-17: `4f092e03a` pushed to #4243, reply posted. Lit and device clean. Open: CI and
+  the reviewer's answer.
 
 - [ ] E6 (all subtasks)
 
