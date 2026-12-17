@@ -257,7 +257,9 @@ libEnzyme" recipe pointed at `Enzyme/enzyme`.
 #### E6.5 Draft PR, stacked on #4178
 - Do: push `spirv-shadow-zero` to EnzymeAD/Enzyme, draft PR with base `spirv-barrier`, no
   signature; then update the PoCL sentence in #4178.
-- [ ] waiting for the user's go-ahead
+- [x] 2026-12-17: draft EnzymeAD/Enzyme#4243 (`f07f961c2`, base `spirv-barrier` `36945f8e8`),
+  description in `prs/E6-zeroing.md` (no "Not tested" section, user). Lit 15/16 and the
+  device repeats rerun on that commit. Open: CI compared with `main`.
 
 - [ ] E6 (all subtasks)
 
