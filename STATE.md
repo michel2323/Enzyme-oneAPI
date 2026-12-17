@@ -521,6 +521,7 @@ Not tested: CUDA/AMDGPU devices, LLVM above 20, `spir64`.
 
 ## Log
 
+- 2026-12-17: GitHub recheck. Enzyme#4178: draft, no comments or reviews, 29 pass / 19 fail. 15 of the failures are the same jobs that failed on every PR of that evening (#4177, #4179–#4181): lit 15/16 `blas/trsm_r.ll` + `blas/trsv_r.ll`, Integration 15–21 `blas_trmv_rev.c`, Julia 1.10/1.11 `linear_algebra_rules.jl:779`. The other 4 (Format ×2, Deterministic IR emission order ×2) flag lines that are not ours (`Utils.h:2762`, `GradientUtils.cpp:3547`, `Utils.cpp:2768`); the lint also fails on the base `aeded78cf`. No failure in a file or test of the PR. `main` is now `5990b2b28`, 59 commits ahead, merges cleanly; current PRs (#4238) still fail lit 15/16 and Integration, so a rebase would not make it green. Enzyme.jl#3405 and KA#986 merged. #4154, #4255, #1015 heads unchanged, no reply about the `oneapi-addrspace` branches; KA#1015 now conflicts with `main`. #3954 and #3819 unchanged.
 - 2026-12-15: E6.4: zeroing fix committed locally (`7597bafa6`); PoCL `localmem` reverse 50/50 wrong → 0/50 in Float32 and Float64.
 - 2026-12-15: E4.5: opened draft PR EnzymeAD/Enzyme#4178 (`spirv-barrier`, `9853f35f2`, base `aeded78cf`; `main` is now `1fa152900`, BLAS-only changes, merges cleanly). CI to be compared with `main`.
 - 2026-12-15: pushed `oneapi-addrspace` to Enzyme, Enzyme.jl and KernelAbstractions.jl (one commit each on the preallocated-tape PR heads).
